@@ -4,12 +4,9 @@
 # MODO LOCAL (default): todo emulado, sin tocar GCP ni gastar dinero.
 #   GCS  → fake-gcs-server   |  Firestore → emulador  |  Vertex → mock
 #
-# MODO HÍBRIDO (para probar el pipeline real): descomentar las secciones
-#   marcadas con "# [HIBRIDO]" y correr:
-#   gcloud auth application-default login   (solo primera vez)
-#   Luego: docker compose up
-#
-# Ver docs/TESTING.md para detalles.
+# MODO HÍBRIDO ACTIVO: kb-sync e ingestion apuntan a GCP real.
+#   Requisito: gcp-key.json en la raíz del proyecto (gitignored).
+#   Ver servicios kb-sync e ingestion abajo.
 # =============================================================================
 services:
   redis:
@@ -23,11 +20,10 @@ services:
       timeout: 3s
       retries: 5
 
-  # Emulador de GCS para modo local. En modo híbrido los servicios usan el bucket real.
+  # Emulador de GCS — solo lo usa el modo local.
+  # En modo híbrido la ingesta escribe al bucket real my-kb-bucket-dev.
   fake-gcs:
     image: fsouza/fake-gcs-server:latest
-    # -external-url hace que los mediaLink/selfLink apunten a fake-gcs:4443
-    # (alcanzable entre contenedores). Sin esto, las descargas fallan con 404/0.0.0.0.
     command: ["-scheme", "http", "-external-url", "http://fake-gcs:4443", "-public-host", "fake-gcs:4443", "-port", "4443"]
     ports: ["4443:4443"]
     volumes: ["./fake-gcs-data:/storage"]
@@ -43,26 +39,22 @@ services:
     depends_on:
       redis: { condition: service_healthy }
 
+  # ── kb-sync: MODO HÍBRIDO ─────────────────────────────────────────────────
+  # Lee .meta.json del bucket real, construye JSONL y lo importa a Vertex AI Search.
+  # Para volver al modo local: APP_MODE: local + STORAGE_EMULATOR_HOST + comentar volumes.
   kb-sync:
     build: ./services/kb-sync
     environment:
-      # ── MODO LOCAL: mock, pero lee meta de fake-gcs para construir el JSONL ──
-      APP_MODE: local
+      APP_MODE: gcp
+      GCP_PROJECT_ID: my-gcp-project-dev
+      VERTEX_DATASTORE_ID: my-kb-datastore_0000000000000
+      VERTEX_DATASTORE_LOCATION: global
       INGESTION_GCS_PREFIX: content/
-      STORAGE_EMULATOR_HOST: http://fake-gcs:4443
-
-      # ── MODO HÍBRIDO: descomenta y rellena para probar con Vertex real ────
-      # APP_MODE: gcp
-      # GCP_PROJECT_ID: telco-rag-dev          # tu proyecto GCP
-      # VERTEX_DATASTORE_ID: tu-datastore-id   # ID del Data Store creado en consola
-      # VERTEX_DATASTORE_LOCATION: global      # o us / eu
-      # GOOGLE_APPLICATION_CREDENTIALS: /gcp/credentials.json
+      GOOGLE_APPLICATION_CREDENTIALS: /gcp/key.json
     env_file: [.env]
     ports: ["8081:8080"]
-    # [HIBRIDO] Descomenta para montar las credenciales de gcloud del Mac
-    # volumes:
-    #   - "${HOME}/.config/gcloud:/gcp/gcloud:ro"
-    #   - "${HOME}/.config/gcloud/application_default_credentials.json:/gcp/credentials.json:ro"
+    volumes:
+      - ./gcp-key.json:/gcp/key.json:ro   # service account kb-ingesta@my-gcp-project-dev
     depends_on: [fake-gcs]
 
   firestore:
@@ -77,6 +69,8 @@ services:
       timeout: 3s
       retries: 20
 
+  # ── ingestion: MODO HÍBRIDO ───────────────────────────────────────────────
+  # Escribe directamente al bucket real de GCS. Firestore sigue en emulador (usuarios/audit).
   ingestion:
     build:
       context: ./apps/ingestion
@@ -84,29 +78,23 @@ services:
     environment:
       APP_MODE: local
       FIRESTORE_EMULATOR_HOST: firestore:8080
-      GOOGLE_CLOUD_PROJECT: telco-rag-dev
+      GOOGLE_CLOUD_PROJECT: my-gcp-project-dev
       AUTH_SECRET: dev-secret-cambia-esto-min-32-chars-aaaa
       AUTH_TRUST_HOST: "true"
       KB_SYNC_URL: http://kb-sync:8080/
       NEXT_PUBLIC_APP_URL: http://localhost:3002
       ADMIN_EMAIL: admin@telco.local
       ADMIN_PASSWORD: Admin12345!
-
-      # ── MODO LOCAL: usa fake-gcs ───────────────────────────────────────────
-      STORAGE_EMULATOR_HOST: http://fake-gcs:4443
-      KB_BUCKET: telco-rag-kb-dev
+      # Bucket real de GCP — sin STORAGE_EMULATOR_HOST → usa credenciales reales
+      KB_BUCKET: my-kb-bucket-dev
       INGESTION_GCS_PREFIX: content/
-
-      # ── MODO HÍBRIDO: comenta STORAGE_EMULATOR_HOST y pon el bucket real ──
-      # KB_BUCKET: tu-bucket-real-en-gcp
-      # GOOGLE_APPLICATION_CREDENTIALS: /gcp/credentials.json
+      GOOGLE_APPLICATION_CREDENTIALS: /gcp/key.json
     ports: ["3002:3000"]
     volumes:
       - ./apps/ingestion:/app
       - ingestion_node_modules:/app/node_modules
       - ingestion_next:/app/.next
-      # [HIBRIDO] Descomenta para credenciales reales de GCP
-      # - "${HOME}/.config/gcloud/application_default_credentials.json:/gcp/credentials.json:ro"
+      - ./gcp-key.json:/gcp/key.json:ro   # misma service account
     depends_on:
       firestore: { condition: service_healthy }
       fake-gcs: { condition: service_started }

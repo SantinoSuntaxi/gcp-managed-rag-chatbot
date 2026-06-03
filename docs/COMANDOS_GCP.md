@@ -183,9 +183,71 @@ O si ya estás logueado, el token se renueva solo al llamar `gcloud auth print-a
 
 ---
 
-## Script todo-en-uno: verificar el pipeline de un documento
+## Qué hace el script `check-pipeline.sh` (explicación)
 
-Guarda esto como `scripts/check-pipeline.sh` y úsalo después de publicar:
+Este script (`scripts/check-pipeline.sh`) responde una sola pregunta:
+
+> "Publiqué/edité un documento. ¿Llegó hasta el final del pipeline y el chatbot ya lo puede usar?"
+
+En vez de correr 5 comandos a mano, el script los corre por ti y te dice ✅ o ⏳/❌
+en cada paso. Le pasas el path del documento en el bucket:
+
+```bash
+./scripts/check-pipeline.sh content/planes-internet/fibra-100.html
+```
+
+### Lo primero que calcula: el docId
+
+```bash
+DOC_ID=$(echo -n "$OBJECT_PATH" | shasum | cut -d' ' -f1)
+```
+
+El `docId` es el **SHA1 del path del archivo**. Es la misma fórmula que usa kb-sync
+(`documentIdFor` en `services/kb-sync/src/import.ts`). Por eso es **determinista**:
+el mismo archivo siempre produce el mismo id, y así el script puede buscar ese
+documento exacto en Vertex sin adivinar. Ese id es también el nombre del JSONL
+de import y el id del documento dentro del Data Store.
+
+### Los 5 pasos que comprueba
+
+| Paso | Qué comprueba | Comando que usa | Qué significa |
+|---|---|---|---|
+| **1. ¿HTML en GCS?** | Que el archivo `.html` llegó al bucket | `gcloud storage ls` | Confirma que la app de ingesta subió el contenido. Si falla → el problema está en la app/permisos de GCS. |
+| **2. ¿meta.json?** | Que el sidecar de metadata existe y muestra su contenido | `gcloud storage cat` | Confirma que la metadata (precio, vigencia, categoría) se guardó. kb-sync la necesita para construir el JSONL. |
+| **3. ¿JSONL generado?** | Que kb-sync creó `import/<docId>.jsonl` y muestra qué le envió a Vertex | `gcloud storage cat` | Confirma que kb-sync **procesó** el evento. Si falla → kb-sync no se disparó o dio error (revisar sus logs). |
+| **4. ¿Indexado en Vertex?** | Que el documento existe en el Data Store | `curl` GET a la API de Discovery Engine | Es el paso definitivo: si da **HTTP 200**, el chatbot ya puede citar el documento. **404** = aún indexando (esperar 2-5 min). |
+| **5. Logs de kb-sync** | Las últimas líneas relevantes del servicio | `docker compose logs kb-sync` | Muestra `[vertex] importado ...` si funcionó, o el error si falló. Útil para diagnosticar el paso 3/4. |
+
+### Cómo interpretar el resultado
+
+```
+[ 1/5 ] ✅  → el contenido llegó al bucket
+[ 2/5 ] ✅  → la metadata está bien guardada
+[ 3/5 ] ✅  → kb-sync hizo su trabajo (construyó el JSONL)
+[ 4/5 ] ✅  → Vertex lo indexó → EL CHATBOT YA LO VE
+[ 5/5 ]     → confirmación en los logs
+```
+
+- **Todo ✅** → el documento está listo de punta a punta.
+- **1-3 ✅ pero 4 en ⏳ (404)** → todo bien, Vertex aún está indexando. Espera 2-5
+  minutos y vuelve a correr el script. Es lo más común justo después de publicar.
+- **3 en ❌** → kb-sync no procesó. Causas: kb-sync en modo `local` (no `gcp`),
+  falta de permisos, o error al leer el meta. Revisar `docker compose logs kb-sync`.
+- **4 en HTTP distinto de 200/404** → problema de permisos (el SA no tiene
+  `discoveryengine.editor`) o el `DATASTORE_ID` es incorrecto.
+
+### Por qué es útil
+
+El pipeline tiene 4 saltos (app → GCS → kb-sync → Vertex). Si el chatbot no
+responde con un documento nuevo, este script te dice **exactamente en qué salto
+se quedó**, en vez de adivinar. Es la herramienta de diagnóstico principal del
+pipeline de ingesta.
+
+---
+
+## Código del script
+
+El script vive en `scripts/check-pipeline.sh`. Referencia de su contenido:
 
 ```bash
 #!/bin/bash

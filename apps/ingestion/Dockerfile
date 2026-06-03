@@ -1,7 +1,7 @@
 # Next.js standalone para Cloud Run.
 FROM node:20-slim AS build
 WORKDIR /app
-RUN corepack enable
+RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
 COPY package.json ./
 RUN pnpm install
 COPY . .

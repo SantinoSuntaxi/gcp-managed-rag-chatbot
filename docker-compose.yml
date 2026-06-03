@@ -12,7 +12,7 @@ services:
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
-    ports: ["6379:6379"]
+    ports: ["6380:6379"]   # 6379 ocupado por chatbot-widget
     volumes: ["redis_data:/data"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -47,13 +47,52 @@ services:
     ports: ["8081:8080"]
     depends_on: [fake-gcs]
 
-  ingestion:
-    build: ./apps/ingestion
+  # Base de datos de la app de ingesta: usuarios + logs de auditoría.
+  # En GCP será Cloud SQL (Postgres); aquí es un contenedor local.
+  postgres:
+    image: postgres:16-alpine
     environment:
+      POSTGRES_USER: kb
+      POSTGRES_PASSWORD: kb
+      POSTGRES_DB: kb_ingestion
+    ports: ["5433:5432"]   # 5432 host puede estar ocupado por Postgres local del sistema
+    volumes: ["postgres_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kb -d kb_ingestion"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # App de ingesta en modo dev (hot reload). El comando aplica el schema a la BD,
+  # siembra el admin inicial y arranca Next. Para GCP se usa el Dockerfile de prod.
+  ingestion:
+    build:
+      context: ./apps/ingestion
+      dockerfile: Dockerfile.dev
+    # CMD viene del Dockerfile.dev: prisma db push + seed + next dev
+    # node_modules está pre-instalado en la imagen y el named volume lo preserva.
+    environment:
+      APP_MODE: local
+      DATABASE_URL: postgresql://kb:kb@postgres:5432/kb_ingestion
+      AUTH_SECRET: dev-secret-cambia-esto-min-32-chars-aaaa
+      AUTH_TRUST_HOST: "true"
       STORAGE_EMULATOR_HOST: http://fake-gcs:4443
-    env_file: [.env]
-    ports: ["3000:3000"]
-    depends_on: [fake-gcs]
+      KB_BUCKET: telco-rag-kb-dev
+      INGESTION_GCS_PREFIX: content/
+      KB_SYNC_URL: http://kb-sync:8080/   # simula Eventarc en local tras publicar
+      ADMIN_EMAIL: admin@telco.local
+      ADMIN_PASSWORD: Admin12345!
+    ports: ["3002:3000"]   # 3000/3001 ocupados por chatbot-widget
+    volumes:
+      - ./apps/ingestion:/app
+      - ingestion_node_modules:/app/node_modules   # named: sobrevive recreates
+      - ingestion_next:/app/.next
+    depends_on:
+      postgres: { condition: service_healthy }
+      fake-gcs: { condition: service_started }
 
 volumes:
   redis_data:
+  postgres_data:
+  ingestion_node_modules:
+  ingestion_next:

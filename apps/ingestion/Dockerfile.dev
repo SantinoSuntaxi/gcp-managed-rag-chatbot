@@ -1,0 +1,19 @@
+# Imagen de desarrollo (hot reload). Los paquetes se instalan aquí con npm
+# (evita los symlinks relativos rotos de pnpm en /app). El bind mount del
+# código sobreescribe /app pero el named volume ingestion_node_modules toma
+# precedencia sobre /app/node_modules, usando lo instalado en esta imagen.
+FROM node:20-slim
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY package.json ./
+# npm es más predecible en Docker que pnpm (sin symlinks al store global).
+RUN npm install
+
+COPY prisma ./prisma
+RUN npx prisma generate
+
+COPY . .
+EXPOSE 3000
+CMD ["sh", "-c", "npx prisma db push --skip-generate && npx tsx prisma/seed.ts && npm run dev"]

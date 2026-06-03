@@ -37,6 +37,27 @@ no solo técnica.
 según qué es "más cool" técnicamente.
 **Fase/Tarea:** ADR-0001.
 
+## 2026-06-03 — pnpm en Docker genera symlinks rotos cuando el proyecto está en /app
+**Contexto:** App Next.js en Docker con bind mount del código + volumen named para `node_modules`.
+**Qué pasó:** pnpm genera symlinks relativos (`../../../node_modules/.pnpm/...`) que resuelven
+fuera de `/app` cuando el proyecto está solo 2 niveles abajo de `/`. Next.js no se encontraba
+aunque `pnpm install` terminaba sin errores.
+**Cómo lo aplico:** Para Next.js en Docker con bind mount + named volume para `node_modules`,
+usar **`npm install` en el Dockerfile** (no pnpm) y dejar que Docker inicialice el named
+volume desde la imagen. El named volume toma precedencia sobre el bind mount para `node_modules`.
+Nunca correr `pnpm install` en el `command` del compose — sobreescribe el volumen con symlinks rotos.
+También: pinear `pnpm@9.x` en los Dockerfiles con `corepack prepare` — corepack activa la
+versión más reciente (11.x) que puede ser incompatible con Node 20.
+**Fase/Tarea:** T-201.
+
+## 2026-06-03 — Volúmenes anónimos de Docker se destruyen al recrear el contenedor
+**Contexto:** Cambios de puerto/config en docker-compose causaban "Recreate" del contenedor.
+**Qué pasó:** Los volúmenes anónimos (`- /app/node_modules`) se destruyen con el contenedor.
+El `pnpm install` corría de nuevo pero el volumen empezaba vacío cada vez.
+**Cómo lo aplico:** Siempre usar **volúmenes con nombre** para `node_modules` y `.next` en
+desarrollo con bind mounts. Solo los volúmenes con nombre sobreviven recreaciones.
+**Fase/Tarea:** T-201.
+
 <!-- Próximas entradas: control de costos en Conversational Agents, latencia GCP
      hacia Ecuador, sorpresas de Eventarc/idempotencia, tuning de grounding en CX,
      uso de modelos de Claude por tipo de tarea, etc. -->

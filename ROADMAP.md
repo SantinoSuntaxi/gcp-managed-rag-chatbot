@@ -24,11 +24,15 @@
 
 ## Fase 2 — Ingesta + sincronización
 
-- [ ] **T-201** `apps/ingestion`: Next.js + TipTap, auth, editor, lista de documentos.
-- [ ] **T-202** Ingesta: exportar contenido a GCS (HTML + metadata JSON) con versionado.
-- [ ] **T-203** `kb-sync`: handler Eventarc (object finalized/deleted).
+- [x] **T-201** `apps/ingestion`: Next.js + TipTap, **Auth.js + Prisma/Postgres**, login,
+      roles EDITOR/ADMIN, página de documentos (editor + lista del bucket) y página
+      de administración (usuarios + auditoría). ADR-0007. Corre en Docker local.
+- [x] **T-202** Ingesta: exportar contenido a GCS (HTML + metadata JSON); ping a
+      `kb-sync` en local para simular Eventarc y probar el pipeline completo.
+- [ ] **T-203** `kb-sync`: handler Eventarc real (object finalized/deleted) en GCP.
 - [ ] **T-204** `kb-sync`: `import.ts` → Vertex AI Search `documents.import` / `purge`.
-- [ ] **T-205** Tests integración con fake-gcs + mock Vertex.
+- [ ] **T-205** Tests integración con fake-gcs + mock Vertex; migraciones Prisma formales (Cloud SQL).
+- [ ] **T-206** Versionado de contenido en bucket (ya activado en Terraform) expuesto en la UI.
 
 ## Fase 3 — Conversational Agents real
 

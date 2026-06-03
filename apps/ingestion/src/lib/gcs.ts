@@ -1,7 +1,6 @@
 import { Storage } from "@google-cloud/storage";
+import { randomUUID } from "node:crypto";
 
-// Cliente de Storage. En local apunta al emulador fake-gcs vía STORAGE_EMULATOR_HOST.
-// En GCP usa Application Default Credentials de la service account de Cloud Run.
 const storage = new Storage(
   process.env.STORAGE_EMULATOR_HOST
     ? { apiEndpoint: process.env.STORAGE_EMULATOR_HOST, projectId: "local" }
@@ -16,34 +15,49 @@ export interface DocumentMeta {
   title: string;
   category: string;
   product?: string;
+  tags?: string[];
+  price?: number;
+  currency?: string;
+  valid_from?: string;
+  valid_until?: string;
+  author?: string;
+  published_at?: string;
 }
 
 export interface DocumentEntry extends DocumentMeta {
   gcsPath: string;
-  updated: string; // ISO; sirve para "ver cómo se actualiza" tras publicar
+  updated: string;
 }
 
 function basePath(meta: Pick<DocumentMeta, "slug" | "category">): string {
   return `${prefix}${meta.category}/${meta.slug}`;
 }
 
-// En local fake-gcs crea el bucket on-demand al subir; en GCP lo crea Terraform.
 async function ensureBucket(): Promise<void> {
   if (!process.env.STORAGE_EMULATOR_HOST) return;
   const [exists] = await storage.bucket(bucketName).exists();
   if (!exists) await storage.createBucket(bucketName).catch(() => undefined);
 }
 
-// Guarda HTML + metadata. Escribir aquí dispara Eventarc -> kb-sync en GCP.
-// En local lo simulamos con pingKbSync() para poder probar el pipeline completo.
+// Guarda HTML + metadata JSON. En GCP esto dispara Eventarc → kb-sync → Vertex.
+// En local: pingKbSync() simula esa entrega. Ver ADR-0003.
 export async function saveContent(meta: DocumentMeta, html: string): Promise<{ gcsPath: string }> {
   await ensureBucket();
   const bucket = storage.bucket(bucketName);
   const base = basePath(meta);
-  await bucket.file(`${base}.html`).save(html, { contentType: "text/html; charset=utf-8" });
-  await bucket.file(`${base}.meta.json`).save(JSON.stringify(meta, null, 2), {
-    contentType: "application/json",
-  });
+
+  const metaWithTimestamp: DocumentMeta = {
+    ...meta,
+    published_at: new Date().toISOString(),
+  };
+
+  await Promise.all([
+    bucket.file(`${base}.html`).save(html, { contentType: "text/html; charset=utf-8" }),
+    bucket.file(`${base}.meta.json`).save(JSON.stringify(metaWithTimestamp, null, 2), {
+      contentType: "application/json",
+    }),
+  ]);
+
   await pingKbSync(`${base}.html`);
   return { gcsPath: `${base}.html` };
 }
@@ -59,13 +73,14 @@ export async function listDocuments(): Promise<DocumentEntry[]> {
     entries.push({
       ...meta,
       gcsPath: f.name.replace(/\.meta\.json$/, ".html"),
-      updated: f.metadata.updated ?? "",
+      updated: (f.metadata.updated as string | undefined) ?? "",
     });
   }
   return entries.sort((a, b) => b.updated.localeCompare(a.updated));
 }
 
 export async function getDocumentHtml(category: string, slug: string): Promise<string | null> {
+  await ensureBucket();
   const file = storage.bucket(bucketName).file(`${basePath({ category, slug })}.html`);
   const [exists] = await file.exists();
   if (!exists) return null;
@@ -73,16 +88,25 @@ export async function getDocumentHtml(category: string, slug: string): Promise<s
   return buf.toString("utf8");
 }
 
-// Simula la entrega de Eventarc en local: notifica a kb-sync para que importe
-// el documento al Data Store (en local solo loguea). En GCP no se usa: lo hace
-// Eventarc de verdad. Ver ADR-0003.
+// Sube una imagen al prefijo images/ del bucket.
+// Devuelve el path de GCS (sin bucket), que se usa en el proxy /api/images/...
+export async function uploadImage(buffer: Buffer, ext: string, contentType: string): Promise<string> {
+  await ensureBucket();
+  const gcsPath = `images/${randomUUID()}.${ext}`;
+  await storage.bucket(bucketName).file(gcsPath).save(buffer, { contentType });
+  return gcsPath;
+}
+
 async function pingKbSync(objectPath: string): Promise<void> {
   const url = process.env.KB_SYNC_URL;
   if (!url) return;
   try {
     await fetch(url, {
       method: "POST",
-      headers: { "content-type": "application/json", "ce-type": "google.cloud.storage.object.v1.finalized" },
+      headers: {
+        "content-type": "application/json",
+        "ce-type": "google.cloud.storage.object.v1.finalized",
+      },
       body: JSON.stringify({ bucket: bucketName, name: objectPath }),
     });
   } catch (err) {

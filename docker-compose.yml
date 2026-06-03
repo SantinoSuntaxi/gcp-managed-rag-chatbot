@@ -82,6 +82,7 @@ services:
       KB_BUCKET: telco-rag-kb-dev
       INGESTION_GCS_PREFIX: content/
       KB_SYNC_URL: http://kb-sync:8080/   # simula Eventarc en local tras publicar
+      NEXT_PUBLIC_APP_URL: http://localhost:3002  # URL base para URLs de imágenes en el HTML
       ADMIN_EMAIL: admin@telco.local
       ADMIN_PASSWORD: Admin12345!
     ports: ["3002:3000"]   # 3000/3001 ocupados por chatbot-widget

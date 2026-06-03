@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@google-cloud/discoveryengine": "^1.10.0",
+    "@google-cloud/storage": "^7.13.0",
     "@hono/node-server": "^1.13.0",
     "hono": "^4.6.0",
     "zod": "^3.23.8"

@@ -1,74 +1,64 @@
 import { DocumentServiceClient } from "@google-cloud/discoveryengine";
-import type { VertexImporter } from "./import.js";
+import { writeText } from "./gcs.js";
 
-// Cliente real de Vertex AI Search (Discovery Engine).
-// Usado cuando APP_MODE=gcp. En local (APP_MODE=local) se usa el mock en index.ts.
-// NÚCLEO CRÍTICO — ver CLAUDE.md. No cambiar sin correr tests de contrato (T-205b).
+// Importer real de Vertex AI Search (Discovery Engine), formato JSONL con metadata.
+// NÚCLEO CRÍTICO — ver CLAUDE.md / ADR-0003. Tests de contrato: T-205b.
 
-function buildParent(): string {
-  const project  = process.env.GCP_PROJECT_ID;
+export interface ImportPayload {
+  docId: string;
+  jsonlLine: string; // línea JSONL ya construida (id + structData + content.uri)
+  bucket: string;    // dónde escribir el JSONL de import
+}
+
+export interface VertexImporter {
+  importDocument(p: ImportPayload): Promise<void>;
+  purgeDocument(docId: string): Promise<void>;
+}
+
+function parent(): string {
+  const project = process.env.GCP_PROJECT_ID;
   const location = process.env.VERTEX_DATASTORE_LOCATION ?? "global";
-  const store    = process.env.VERTEX_DATASTORE_ID;
-
+  const store = process.env.VERTEX_DATASTORE_ID;
   if (!project || !store) {
-    throw new Error(
-      "Faltan variables: GCP_PROJECT_ID y/o VERTEX_DATASTORE_ID. " +
-      "Revisa el .env o la configuración de Cloud Run.",
-    );
+    throw new Error("Faltan GCP_PROJECT_ID y/o VERTEX_DATASTORE_ID");
   }
-  // Ruta canónica de la API de Discovery Engine
   return `projects/${project}/locations/${location}/collections/default_collection/dataStores/${store}/branches/default_branch`;
 }
 
-function buildClient(): DocumentServiceClient {
+export function makeVertexImporter(): VertexImporter {
   const location = process.env.VERTEX_DATASTORE_LOCATION ?? "global";
-  // Endpoint regional para latencia óptima. "global" usa el endpoint global.
   const apiEndpoint =
     location === "global"
       ? "discoveryengine.googleapis.com"
       : `${location}-discoveryengine.googleapis.com`;
-
-  return new DocumentServiceClient({ apiEndpoint });
-}
-
-export function makeVertexImporter(): VertexImporter {
-  const client = buildClient();
-  const parent = buildParent();
+  const client = new DocumentServiceClient({ apiEndpoint });
 
   return {
-    async importDocument(docId: string, gcsUri: string): Promise<void> {
-      console.log(`[vertex] importando ${docId} desde ${gcsUri}`);
+    async importDocument({ docId, jsonlLine, bucket }: ImportPayload): Promise<void> {
+      // 1. Escribir el JSONL de import al bucket (un archivo por documento).
+      const jsonlPath = `import/${docId}.jsonl`;
+      await writeText(bucket, jsonlPath, jsonlLine, "application/x-ndjson");
 
-      // INCREMENTAL = upsert: agrega si no existe, reemplaza si ya existe.
-      // Solo toca este documento; los demás no se ven afectados.
+      // 2. Importar ese JSONL. dataSchema "document" = JSONL con id/structData/content.
+      //    INCREMENTAL = upsert solo de este documento (los demás no se tocan).
       const [operation] = await client.importDocuments({
-        parent,
+        parent: parent(),
         gcsSource: {
-          inputUris: [gcsUri],
-          // "content" = documentos no estructurados (HTML, PDF, TXT…).
-          // Cambiar a "document" si se usa JSONL con metadata explícita (ADR-0003 Fase 3).
-          dataSchema: "content",
+          inputUris: [`gs://${bucket}/${jsonlPath}`],
+          dataSchema: "document",
         },
         reconciliationMode: "INCREMENTAL",
       });
-
-      // Esperar a que la operación asíncrona de GCP termine.
       await operation.promise();
-      console.log(`[vertex] importado ${docId} desde ${gcsUri}`);
+      console.log(`[vertex] importado ${docId} (con metadata)`);
     },
 
     async purgeDocument(docId: string): Promise<void> {
-      console.log(`[vertex] purgando ${docId}`);
-
-      // Purga por docId. El ID se derivó determinísticamente del path en GCS
-      // (documentIdFor en import.ts), así que es predecible.
       const [operation] = await client.purgeDocuments({
-        parent,
-        // Filtro por el docId que kb-sync generó al importar.
+        parent: parent(),
         filter: `id: ANY("${docId}")`,
-        force: true, // confirma la eliminación sin prompt interactivo
+        force: true,
       });
-
       await operation.promise();
       console.log(`[vertex] purgado ${docId}`);
     },

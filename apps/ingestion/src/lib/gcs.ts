@@ -51,12 +51,13 @@ export async function saveContent(meta: DocumentMeta, html: string): Promise<{ g
     published_at: new Date().toISOString(),
   };
 
-  await Promise.all([
-    bucket.file(`${base}.html`).save(html, { contentType: "text/html; charset=utf-8" }),
-    bucket.file(`${base}.meta.json`).save(JSON.stringify(metaWithTimestamp, null, 2), {
-      contentType: "application/json",
-    }),
-  ]);
+  // ORDEN IMPORTANTE: meta PRIMERO, html DESPUÉS.
+  // kb-sync se dispara con el evento del .html y lee el .meta.json hermano;
+  // si el html existiera antes que el meta, habría una condición de carrera.
+  await bucket.file(`${base}.meta.json`).save(JSON.stringify(metaWithTimestamp, null, 2), {
+    contentType: "application/json",
+  });
+  await bucket.file(`${base}.html`).save(html, { contentType: "text/html; charset=utf-8" });
 
   await pingKbSync(`${base}.html`);
   return { gcsPath: `${base}.html` };

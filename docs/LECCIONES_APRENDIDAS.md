@@ -58,6 +58,17 @@ El `pnpm install` corría de nuevo pero el volumen empezaba vacío cada vez.
 desarrollo con bind mounts. Solo los volúmenes con nombre sobreviven recreaciones.
 **Fase/Tarea:** T-201.
 
+## 2026-06-03 — fake-gcs + @google-cloud/storage v7: .download() arma mal la URL
+**Contexto:** kb-sync lee el .meta.json de fake-gcs para construir el JSONL de Vertex.
+**Qué pasó:** El SDK `@google-cloud/storage` v7 contra el emulador construye la URL de
+descarga como `/b/{bucket}/o/{obj}?alt=media` (omite `/storage/v1`) → fake-gcs responde 404.
+El bug es SOLO del emulador; contra GCS real `.download()` funciona.
+**Cómo lo aplico:** En código que corre tanto local como en GCP y lee de GCS, detectar
+`STORAGE_EMULATOR_HOST` y leer vía `fetch` al path REST `/storage/v1/b/.../o/...?alt=media`
+en local; usar el SDK solo en GCP. Además fake-gcs necesita `-external-url` para que los
+mediaLink no apunten a `0.0.0.0`.
+**Fase/Tarea:** T-204.
+
 <!-- Próximas entradas: control de costos en Conversational Agents, latencia GCP
      hacia Ecuador, sorpresas de Eventarc/idempotencia, tuning de grounding en CX,
      uso de modelos de Claude por tipo de tarea, etc. -->

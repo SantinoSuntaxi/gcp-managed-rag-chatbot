@@ -1,0 +1,16 @@
+{
+  "name": "@telco-rag/widget",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/widget.js --bundle --minify --outfile=dist/widget.js",
+    "lint": "eslint src",
+    "typecheck": "echo 'widget es JS vanilla; sin typecheck'",
+    "test": "echo 'tests del widget viven en e2e (Playwright) — ver docs/TESTING.md'",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.48.0",
+    "esbuild": "^0.24.0"
+  }
+}

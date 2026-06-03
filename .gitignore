@@ -1,0 +1,44 @@
+# Dependencias
+node_modules/
+.pnp.*
+.yarn/*
+
+# Build / output
+dist/
+build/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+
+# Entorno y secretos (NUNCA commitear)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+service-account*.json
+gcp-key*.json
+
+# Terraform
+infra/terraform/.terraform/
+infra/terraform/*.tfstate
+infra/terraform/*.tfstate.*
+infra/terraform/.terraform.lock.hcl
+infra/terraform/*.tfvars
+!infra/terraform/*.tfvars.example
+crash.log
+
+# Docker / local
+fake-gcs-data/
+.docker/
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+*.log
+
+# Playwright / tests
+test-results/
+playwright-report/

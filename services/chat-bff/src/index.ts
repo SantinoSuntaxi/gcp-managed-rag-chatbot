@@ -1,0 +1,74 @@
+import { serve } from "@hono/node-server";
+import { Hono } from "hono";
+import { streamSSE } from "hono/streaming";
+import Redis from "ioredis";
+import { z } from "zod";
+import { config } from "./config.js";
+import { issueSession, verifySession } from "./session.js";
+import { checkRateLimit } from "./ratelimit.js";
+import { consumeTurn } from "./budget.js";
+import { inspectUserMessage } from "./promptGuard.js";
+import { makeAgentClient } from "./dialogflow.js";
+
+const redis = new Redis(config.REDIS_URL);
+const agent = makeAgentClient();
+const app = new Hono();
+
+const now = () => Math.floor(Date.now() / 1000);
+const clientIp = (h: Headers) => h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+const dayKey = () => new Date().toISOString().slice(0, 10);
+
+function originAllowed(origin: string | null): origin is string {
+  return !!origin && config.WIDGET_ALLOWED_ORIGINS.includes(origin);
+}
+
+app.get("/healthz", (c) => c.json({ ok: true, mode: config.APP_MODE }));
+
+// Emite una sesión de corta vida ligada al origen. El widget la llama al abrir.
+app.post("/session", (c) => {
+  const origin = c.req.header("origin") ?? null;
+  if (!originAllowed(origin)) return c.json({ error: "origin_not_allowed" }, 403);
+  return c.json({ token: issueSession(origin, now()), ttl: config.SESSION_TTL_SECONDS });
+});
+
+const chatBody = z.object({ message: z.string(), token: z.string() });
+
+// Turno de chat: pasa por TODAS las defensas antes de tocar el agente (que cobra).
+app.post("/chat", async (c) => {
+  const origin = c.req.header("origin") ?? null;
+  if (!originAllowed(origin)) return c.json({ error: "origin_not_allowed" }, 403);
+
+  const parsed = chatBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "bad_request" }, 400);
+  const { message, token } = parsed.data;
+
+  const session = verifySession(token, origin, now());
+  if (!session) return c.json({ error: "invalid_session" }, 401);
+
+  const ip = clientIp(c.req.raw.headers);
+  const t = now();
+  const ipRl = await checkRateLimit(redis, `ip:${ip}`, config.RATE_LIMIT_PER_IP_PER_MIN, t);
+  const sidRl = await checkRateLimit(redis, `sid:${session.sid}`, config.RATE_LIMIT_PER_SESSION_PER_MIN, t);
+  if (!ipRl.allowed || !sidRl.allowed) return c.json({ error: "rate_limited" }, 429);
+
+  const guard = inspectUserMessage(message);
+  if (!guard.ok) return c.json({ error: "rejected", reason: guard.reason }, 422);
+
+  const budget = await consumeTurn(redis, session.sid, dayKey());
+  if (!budget.allowed) return c.json({ error: "budget_exceeded", reason: budget.reason }, 429);
+
+  // Recién aquí incurrimos en costo.
+  return streamSSE(c, async (stream) => {
+    for await (const chunk of agent.streamReply(session.sid, message)) {
+      await stream.writeSSE({ data: chunk });
+    }
+    await stream.writeSSE({ event: "done", data: "" });
+    // TODO(T-501): auditar el turno a BigQuery (sin PII): sid hash, latencia, citas.
+  });
+});
+
+const port = config.BFF_PORT;
+serve({ fetch: app.fetch, port });
+console.log(`chat-bff escuchando en :${port} (APP_MODE=${config.APP_MODE})`);
+
+export { app };

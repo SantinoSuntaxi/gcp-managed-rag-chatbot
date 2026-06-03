@@ -1,0 +1,10 @@
+project_id     = "telco-rag-dev"
+serving_region = "southamerica-west1"
+kb_bucket      = "telco-rag-kb-dev"
+kb_location    = "US"
+bq_dataset     = "chat_analytics"
+
+# IPs públicas de la empresa (reemplazar por las reales; NO commitear el .tfvars real).
+company_public_ips = [
+  "200.0.0.0/24",
+]

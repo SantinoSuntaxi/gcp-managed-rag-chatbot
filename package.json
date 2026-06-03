@@ -1,0 +1,21 @@
+{
+  "name": "gcp-rag-data-streaming-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chatbot RAG gestionado en GCP (Conversational Agents + Vertex AI Search) para telco en Ecuador",
+  "packageManager": "pnpm@9.12.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "docker compose up",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter ./apps/* test:e2e",
+    "build": "pnpm -r build"
+  },
+  "devDependencies": {
+    "prettier": "^3.3.3"
+  }
+}

@@ -1,18 +1,21 @@
 # =============================================================================
-# Entorno local de desarrollo (Mac mini). NO usa servicios GCP reales:
-#   - GCS  -> fake-gcs-server (emulador S3/GCS)
-#   - Dialogflow CX / Vertex AI Search -> mocks dentro de chat-bff (MODE=local)
-#   - Redis -> sesiones, rate-limit y contadores de presupuesto
+# Entorno local de desarrollo (Mac mini).
 #
-# La verificación contra los servicios GCP reales se hace en un proyecto `dev`
-# de GCP mediante tests de contrato (nightly), no en cada corrida local.
-# Ver docs/TESTING.md.
+# MODO LOCAL (default): todo emulado, sin tocar GCP ni gastar dinero.
+#   GCS  → fake-gcs-server   |  Firestore → emulador  |  Vertex → mock
+#
+# MODO HÍBRIDO (para probar el pipeline real): descomentar las secciones
+#   marcadas con "# [HIBRIDO]" y correr:
+#   gcloud auth application-default login   (solo primera vez)
+#   Luego: docker compose up
+#
+# Ver docs/TESTING.md para detalles.
 # =============================================================================
 services:
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
-    ports: ["6380:6379"]   # 6379 ocupado por chatbot-widget
+    ports: ["6380:6379"]
     volumes: ["redis_data:/data"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -20,7 +23,7 @@ services:
       timeout: 3s
       retries: 5
 
-  # Emulador de Google Cloud Storage para probar la ingesta sin tocar GCP.
+  # Emulador de GCS para modo local. En modo híbrido los servicios usan el bucket real.
   fake-gcs:
     image: fsouza/fake-gcs-server:latest
     command: ["-scheme", "http", "-public-host", "fake-gcs:4443", "-port", "4443"]
@@ -30,7 +33,7 @@ services:
   chat-bff:
     build: ./services/chat-bff
     environment:
-      APP_MODE: local          # usa cliente Dialogflow mock (no "MODE": colisiona con Vite/Vitest)
+      APP_MODE: local
       REDIS_URL: redis://redis:6379
       BFF_PORT: "8080"
     env_file: [.env]
@@ -41,55 +44,66 @@ services:
   kb-sync:
     build: ./services/kb-sync
     environment:
+      # ── MODO LOCAL: mock, sin GCP ──────────────────────────────────────────
       APP_MODE: local
-      STORAGE_EMULATOR_HOST: http://fake-gcs:4443
+      INGESTION_GCS_PREFIX: content/
+
+      # ── MODO HÍBRIDO: descomenta y rellena para probar con Vertex real ────
+      # APP_MODE: gcp
+      # GCP_PROJECT_ID: telco-rag-dev          # tu proyecto GCP
+      # VERTEX_DATASTORE_ID: tu-datastore-id   # ID del Data Store creado en consola
+      # VERTEX_DATASTORE_LOCATION: global      # o us / eu
+      # GOOGLE_APPLICATION_CREDENTIALS: /gcp/credentials.json
     env_file: [.env]
     ports: ["8081:8080"]
+    # [HIBRIDO] Descomenta para montar las credenciales de gcloud del Mac
+    # volumes:
+    #   - "${HOME}/.config/gcloud:/gcp/gcloud:ro"
+    #   - "${HOME}/.config/gcloud/application_default_credentials.json:/gcp/credentials.json:ro"
     depends_on: [fake-gcs]
 
-  # Base de datos de la app de ingesta: usuarios + logs de auditoría.
-  # En GCP será Firestore (gestionado, replicado por Google); aquí el emulador.
-  # Emulador de Firestore. Se usa la imagen de Docker Hub (no gcr.io) para evitar
-  # el credential helper de gcloud que exige login incluso para imágenes públicas.
   firestore:
     image: mtlynch/firestore-emulator
     environment:
       FIRESTORE_PROJECT_ID: telco-rag-dev
       PORT: "8080"
-    ports: ["8085:8080"]   # 8080 host lo usa chat-bff
+    ports: ["8085:8080"]
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/ || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 20
 
-  # App de ingesta en modo dev (hot reload). El comando siembra el admin inicial
-  # y arranca Next. Para GCP se usa el Dockerfile de prod.
   ingestion:
     build:
       context: ./apps/ingestion
       dockerfile: Dockerfile.dev
-    # CMD viene del Dockerfile.dev: seed (Firestore) + next dev.
-    # node_modules está pre-instalado en la imagen y el named volume lo preserva.
     environment:
       APP_MODE: local
-      # firebase-admin se conecta al emulador con esta var (sin credenciales).
       FIRESTORE_EMULATOR_HOST: firestore:8080
       GOOGLE_CLOUD_PROJECT: telco-rag-dev
       AUTH_SECRET: dev-secret-cambia-esto-min-32-chars-aaaa
       AUTH_TRUST_HOST: "true"
+      KB_SYNC_URL: http://kb-sync:8080/
+      NEXT_PUBLIC_APP_URL: http://localhost:3002
+      ADMIN_EMAIL: admin@telco.local
+      ADMIN_PASSWORD: Admin12345!
+
+      # ── MODO LOCAL: usa fake-gcs ───────────────────────────────────────────
       STORAGE_EMULATOR_HOST: http://fake-gcs:4443
       KB_BUCKET: telco-rag-kb-dev
       INGESTION_GCS_PREFIX: content/
-      KB_SYNC_URL: http://kb-sync:8080/   # simula Eventarc en local tras publicar
-      NEXT_PUBLIC_APP_URL: http://localhost:3002  # URL base para URLs de imágenes en el HTML
-      ADMIN_EMAIL: admin@telco.local
-      ADMIN_PASSWORD: Admin12345!
-    ports: ["3002:3000"]   # 3000/3001 ocupados por chatbot-widget
+
+      # ── MODO HÍBRIDO: comenta STORAGE_EMULATOR_HOST y pon el bucket real ──
+      # KB_BUCKET: tu-bucket-real-en-gcp
+      # GOOGLE_APPLICATION_CREDENTIALS: /gcp/credentials.json
+    ports: ["3002:3000"]
     volumes:
       - ./apps/ingestion:/app
-      - ingestion_node_modules:/app/node_modules   # named: sobrevive recreates
+      - ingestion_node_modules:/app/node_modules
       - ingestion_next:/app/.next
+      # [HIBRIDO] Descomenta para credenciales reales de GCP
+      # - "${HOME}/.config/gcloud/application_default_credentials.json:/gcp/credentials.json:ro"
     depends_on:
       firestore: { condition: service_healthy }
       fake-gcs: { condition: service_started }

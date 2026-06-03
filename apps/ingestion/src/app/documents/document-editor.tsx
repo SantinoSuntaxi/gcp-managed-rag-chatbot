@@ -11,7 +11,7 @@ import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import CharacterCount from "@tiptap/extension-character-count";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Toolbar } from "./toolbar";
 import { PreviewModal } from "./preview-modal";
@@ -44,6 +44,9 @@ export function DocumentEditor({ initialDoc }: Props) {
   const [showPreview, setShowPreview] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState("libre");
 
+  // Ref para que editorProps pueda llamar a handleImageUpload sin dependencia circular.
+  const uploadRef = useRef<((f: File) => Promise<void>) | null>(null);
+
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -63,6 +66,27 @@ export function DocumentEditor({ initialDoc }: Props) {
         const res = await loadDocument(initialDoc.category, initialDoc.slug);
         if (res.ok) e.commands.setContent(res.html);
       }
+    },
+    editorProps: {
+      // Pegar imagen con Ctrl+V / Cmd+V
+      handlePaste(_view, event) {
+        const items = [...(event.clipboardData?.items ?? [])];
+        const imgItem = items.find((i) => i.type.startsWith("image/"));
+        if (!imgItem) return false;
+        const file = imgItem.getAsFile();
+        if (file) { event.preventDefault(); void uploadRef.current?.(file); return true; }
+        return false;
+      },
+      // Arrastrar y soltar imagen al editor
+      handleDrop(_view, event, _slice, moved) {
+        if (moved) return false;
+        const files = [...(event.dataTransfer?.files ?? [])];
+        const img = files.find((f) => f.type.startsWith("image/"));
+        if (!img) return false;
+        event.preventDefault();
+        void uploadRef.current?.(img);
+        return true;
+      },
     },
   });
 
@@ -87,6 +111,9 @@ export function DocumentEditor({ initialDoc }: Props) {
     setStatus("idle");
     setStatusMsg("");
   }, [editor]);
+
+  // Mantener el ref actualizado con la función más reciente.
+  uploadRef.current = handleImageUpload;
 
   async function publish() {
     if (!editor) return;

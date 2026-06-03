@@ -90,9 +90,10 @@ flowchart TB
   producto, vigencia) para filtrado y citaciones.
   - **Identidad y control:** login con **Auth.js (Credentials)**, roles
     **EDITOR/ADMIN**, y **auditoría** (login + publicaciones + gestión de usuarios)
-    en **PostgreSQL** vía Prisma (Cloud SQL en GCP). Dos vistas: `/documents`
-    (editor + lista del bucket) y `/admin` (usuarios + auditoría, solo ADMIN).
-    Ver [ADR-0007](docs/adr/0007-ingestion-auth-prisma.md).
+    en **Firestore** (gestionado, replicado por Google; emulador en local). Dos
+    vistas: `/documents` (editor + lista del bucket) y `/admin` (usuarios +
+    auditoría, solo ADMIN). Ver [ADR-0007](docs/adr/0007-ingestion-auth-prisma.md)
+    (auth) y [ADR-0008](docs/adr/0008-firestore-en-vez-de-cloudsql.md) (Firestore).
 - **GCS bucket** (`KB_BUCKET`): fuente de verdad del conocimiento. Versionado
   activado para poder revertir contenido.
 - **kb-sync** (`services/kb-sync`, Cloud Run). Disparado por **Eventarc** ante
@@ -153,7 +154,7 @@ flowchart TB
 
 | Entorno | Dónde | Datos / motor |
 |---|---|---|
-| **local** (Mac mini, Docker) | `docker-compose.yml` | GCS→fake-gcs, Dialogflow/Vertex→mock, Redis y **Postgres** reales (Postgres = users/auditoría de la ingesta). |
+| **local** (Mac mini, Docker) | `docker-compose.yml` | GCS→fake-gcs, **Firestore→emulador** (users/auditoría), Dialogflow/Vertex→mock, Redis real (rate-limit/budget). |
 | **dev** (GCP) | proyecto `telco-rag-dev` | Servicios GCP reales; tests de contrato nightly. |
 | **staging** (GCP) | proyecto `telco-rag-stg` | Igual a prod, datos de prueba. |
 | **prod** (GCP) | proyecto `telco-rag-prod` | Tráfico real. |
@@ -170,7 +171,8 @@ Separación de proyectos por entorno = aislamiento de IAM, presupuesto y blast r
 | [0004](docs/adr/0004-widget-bff-pattern.md) | Patrón Widget + BFF | Accepted |
 | [0005](docs/adr/0005-cloud-armor-geo-ip.md) | Cloud Armor: geo EC + IP allow-list | Accepted |
 | [0006](docs/adr/0006-monorepo-typescript.md) | Monorepo TypeScript (pnpm) | Accepted |
-| [0007](docs/adr/0007-ingestion-auth-prisma.md) | Auth (Auth.js) + Prisma/Postgres en ingesta | Accepted |
+| [0007](docs/adr/0007-ingestion-auth-prisma.md) | Auth (Auth.js) en ingesta (persistencia superseded por 0008) | Accepted |
+| [0008](docs/adr/0008-firestore-en-vez-de-cloudsql.md) | Firestore en vez de Cloud SQL (costo/volumen) | Accepted |
 
 ## 8. Pendientes por fase
 

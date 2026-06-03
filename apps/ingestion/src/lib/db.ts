@@ -1,8 +1,19 @@
-import { PrismaClient } from "@prisma/client";
+import { initializeApp, getApps } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 
-// Singleton de Prisma para evitar múltiples conexiones en dev (hot reload).
-const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
+// Firebase Admin SDK. Conexión:
+//   - local: usa el emulador vía FIRESTORE_EMULATOR_HOST (sin credenciales).
+//   - GCP:   usa Application Default Credentials de la service account de Cloud Run.
+// Firestore es gestionado y replicado por Google: no hay instancia que administrar
+// ni que "se caiga". Ver ADR-0008.
+const projectId = process.env.GOOGLE_CLOUD_PROJECT ?? "telco-rag-dev";
 
-export const prisma = globalForPrisma.prisma ?? new PrismaClient();
+if (!getApps().length) {
+  initializeApp({ projectId });
+}
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+export const db = getFirestore();
+
+// Nombres de colección en un solo lugar.
+export const USERS = "users";
+export const AUDIT_LOGS = "auditLogs";

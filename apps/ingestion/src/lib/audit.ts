@@ -1,7 +1,7 @@
-import { prisma } from "./db";
+import { db, AUDIT_LOGS } from "./db";
 
-// Registro de auditoría: quién hizo qué y cuándo. Nunca debe romper el flujo
-// principal — si falla, se loguea y se sigue.
+// Registro de auditoría: quién hizo qué y cuándo. Append-only en Firestore.
+// Nunca debe romper el flujo principal — si falla, se loguea y se sigue.
 export async function recordAudit(input: {
   userId?: string | null;
   action: string;
@@ -9,13 +9,12 @@ export async function recordAudit(input: {
   detail?: Record<string, unknown>;
 }): Promise<void> {
   try {
-    await prisma.auditLog.create({
-      data: {
-        userId: input.userId ?? null,
-        action: input.action,
-        target: input.target,
-        detail: input.detail ? JSON.stringify(input.detail) : undefined,
-      },
+    await db.collection(AUDIT_LOGS).add({
+      userId: input.userId ?? null,
+      action: input.action,
+      target: input.target ?? null,
+      detail: input.detail ? JSON.stringify(input.detail) : null,
+      createdAt: new Date(),
     });
   } catch (err) {
     console.error("[audit] no se pudo registrar", input.action, err);

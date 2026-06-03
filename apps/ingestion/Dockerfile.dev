@@ -4,16 +4,12 @@
 # precedencia sobre /app/node_modules, usando lo instalado en esta imagen.
 FROM node:20-slim
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends openssl \
-    && rm -rf /var/lib/apt/lists/*
 
 COPY package.json ./
 # npm es más predecible en Docker que pnpm (sin symlinks al store global).
 RUN npm install
 
-COPY prisma ./prisma
-RUN npx prisma generate
-
 COPY . .
 EXPOSE 3000
-CMD ["sh", "-c", "npx prisma db push --skip-generate && npx tsx prisma/seed.ts && npm run dev"]
+# Siembra el admin en Firestore (idempotente) y arranca Next en modo dev.
+CMD ["sh", "-c", "npx tsx scripts/seed.ts && npm run dev"]

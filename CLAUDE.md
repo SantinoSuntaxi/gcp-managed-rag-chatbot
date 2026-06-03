@@ -19,7 +19,8 @@
 
 - **Lenguaje:** TypeScript en todo (Node 20+). Monorepo con **pnpm workspaces**.
 - **App ingesta:** Next.js (App Router) + **TipTap**. Auth con **Auth.js (NextAuth v5)**
-  Credentials + roles; persistencia **Prisma + PostgreSQL** (Cloud SQL en GCP). Ver ADR-0007.
+  Credentials + roles; persistencia **Firestore** (emulador en local, gestionado en GCP).
+  Ver ADR-0007 (auth) y ADR-0008 (Firestore).
 - **Servicios Cloud Run:** **Hono** + TypeScript (`chat-bff`, `kb-sync`).
 - **Widget:** JavaScript vanilla con **Shadow DOM** (NO React/Vue/Svelte en el widget).
 - **Sesiones/rate-limit/budget:** Redis (Memorystore en GCP, redis:7 en local).

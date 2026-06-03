@@ -48,32 +48,34 @@ services:
     depends_on: [fake-gcs]
 
   # Base de datos de la app de ingesta: usuarios + logs de auditoría.
-  # En GCP será Cloud SQL (Postgres); aquí es un contenedor local.
-  postgres:
-    image: postgres:16-alpine
+  # En GCP será Firestore (gestionado, replicado por Google); aquí el emulador.
+  # Emulador de Firestore. Se usa la imagen de Docker Hub (no gcr.io) para evitar
+  # el credential helper de gcloud que exige login incluso para imágenes públicas.
+  firestore:
+    image: mtlynch/firestore-emulator
     environment:
-      POSTGRES_USER: kb
-      POSTGRES_PASSWORD: kb
-      POSTGRES_DB: kb_ingestion
-    ports: ["5433:5432"]   # 5432 host puede estar ocupado por Postgres local del sistema
-    volumes: ["postgres_data:/var/lib/postgresql/data"]
+      FIRESTORE_PROJECT_ID: telco-rag-dev
+      PORT: "8080"
+    ports: ["8085:8080"]   # 8080 host lo usa chat-bff
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U kb -d kb_ingestion"]
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/ || exit 1"]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 20
 
-  # App de ingesta en modo dev (hot reload). El comando aplica el schema a la BD,
-  # siembra el admin inicial y arranca Next. Para GCP se usa el Dockerfile de prod.
+  # App de ingesta en modo dev (hot reload). El comando siembra el admin inicial
+  # y arranca Next. Para GCP se usa el Dockerfile de prod.
   ingestion:
     build:
       context: ./apps/ingestion
       dockerfile: Dockerfile.dev
-    # CMD viene del Dockerfile.dev: prisma db push + seed + next dev
+    # CMD viene del Dockerfile.dev: seed (Firestore) + next dev.
     # node_modules está pre-instalado en la imagen y el named volume lo preserva.
     environment:
       APP_MODE: local
-      DATABASE_URL: postgresql://kb:kb@postgres:5432/kb_ingestion
+      # firebase-admin se conecta al emulador con esta var (sin credenciales).
+      FIRESTORE_EMULATOR_HOST: firestore:8080
+      GOOGLE_CLOUD_PROJECT: telco-rag-dev
       AUTH_SECRET: dev-secret-cambia-esto-min-32-chars-aaaa
       AUTH_TRUST_HOST: "true"
       STORAGE_EMULATOR_HOST: http://fake-gcs:4443
@@ -88,11 +90,10 @@ services:
       - ingestion_node_modules:/app/node_modules   # named: sobrevive recreates
       - ingestion_next:/app/.next
     depends_on:
-      postgres: { condition: service_healthy }
+      firestore: { condition: service_healthy }
       fake-gcs: { condition: service_started }
 
 volumes:
   redis_data:
-  postgres_data:
   ingestion_node_modules:
   ingestion_next:

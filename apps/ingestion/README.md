@@ -12,30 +12,37 @@ Search. **Acceso restringido a las IPs públicas de la empresa + IAP** en el bor
   se actualiza al publicar). Cualquier usuario autenticado.
 - **/admin** — gestión de usuarios (crear, activar/desactivar, cambiar rol) y
   **visor de auditoría**. Solo ADMIN.
-- **Auditoría** en Postgres: `LOGIN`, `DOCUMENT_PUBLISH`, `USER_CREATE`, `USER_UPDATE`.
+- **Auditoría** en Firestore (`auditLogs`): `LOGIN`, `DOCUMENT_PUBLISH`, `USER_CREATE`, `USER_UPDATE`.
 
 ## Estructura
 
-- `src/auth.config.ts` / `src/auth.ts` — Auth.js (split edge/Node).
+- `src/auth.config.ts` / `src/auth.ts` — Auth.js (split edge/Node); `authorize` lee Firestore.
 - `src/middleware.ts` — protege rutas (redirige a /login).
-- `prisma/schema.prisma` — `User`, `AuditLog`. `prisma/seed.ts` — admin inicial.
-- `src/lib/db.ts` — cliente Prisma. `src/lib/audit.ts` — registro de auditoría.
+- `src/lib/db.ts` — Firebase Admin + Firestore. `src/lib/roles.ts` — tipo `Role`, `UserDoc`.
+- `src/lib/audit.ts` — registro de auditoría en Firestore.
 - `src/lib/gcs.ts` — guardar/listar/leer en GCS + ping a kb-sync (simula Eventarc en local).
 - `src/lib/actions/*` — server actions (publicar documento, gestión de usuarios).
-- `src/app/{login,documents,admin}` — páginas.
+- `src/app/{login,documents,admin}` — páginas. `scripts/seed.ts` — admin inicial en Firestore.
+
+## Datos (Firestore)
+
+- `users/{email}` → `{ email, name, passwordHash, role, active, createdAt }`.
+- `auditLogs/{autoId}` → `{ userId, action, target, detail, createdAt }`.
+
+Ver [ADR-0008](../../docs/adr/0008-firestore-en-vez-de-cloudsql.md).
 
 ## Local (vía docker compose en la raíz)
 
 ```bash
-docker compose up postgres fake-gcs kb-sync ingestion
-# http://localhost:3000  → login: admin@telco.local / Admin12345!
+docker compose up firestore fake-gcs kb-sync ingestion
+# http://localhost:3002  → login: admin@telco.local / Admin12345!
 ```
 
-El contenedor aplica el schema (`prisma db push`), siembra el admin y arranca
-`next dev` con hot reload (el código se monta desde el host).
+El contenedor siembra el admin en el **emulador de Firestore** y arranca `next dev`
+con hot reload (el código se monta desde el host).
 
 ## Pendiente
 
-- Migraciones Prisma formales al montar Cloud SQL (hoy `db push` en local).
 - Editar documentos existentes desde la lista (hoy se re-publica por slug).
 - Versionado de contenido expuesto en UI (el bucket ya tiene versioning).
+- Reglas de seguridad de Firestore (en GCP el acceso es solo vía service account del BFF/app).

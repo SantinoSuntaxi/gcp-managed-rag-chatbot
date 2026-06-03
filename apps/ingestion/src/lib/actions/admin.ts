@@ -3,10 +3,10 @@
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
-import { Role } from "@prisma/client";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/db";
+import { db, USERS } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
+import { ROLES } from "@/lib/roles";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -22,7 +22,7 @@ const createSchema = z.object({
   email: z.string().email(),
   name: z.string().min(1),
   password: z.string().min(8, "mínimo 8 caracteres"),
-  role: z.nativeEnum(Role),
+  role: z.enum(ROLES),
 });
 
 export async function createUser(input: unknown): Promise<ActionResult> {
@@ -33,17 +33,16 @@ export async function createUser(input: unknown): Promise<ActionResult> {
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "datos inválidos" };
 
   const email = parsed.data.email.toLowerCase().trim();
-  if (await prisma.user.findUnique({ where: { email } })) {
-    return { ok: false, error: "ese correo ya existe" };
-  }
+  const ref = db.collection(USERS).doc(email); // email como ID = unicidad garantizada
+  if ((await ref.get()).exists) return { ok: false, error: "ese correo ya existe" };
 
-  await prisma.user.create({
-    data: {
-      email,
-      name: parsed.data.name,
-      role: parsed.data.role,
-      passwordHash: await bcrypt.hash(parsed.data.password, 10),
-    },
+  await ref.set({
+    email,
+    name: parsed.data.name,
+    role: parsed.data.role,
+    active: true,
+    passwordHash: await bcrypt.hash(parsed.data.password, 10),
+    createdAt: new Date(),
   });
   await recordAudit({ userId: admin.id, action: "USER_CREATE", target: email, detail: { role: parsed.data.role } });
   revalidatePath("/admin");
@@ -51,9 +50,9 @@ export async function createUser(input: unknown): Promise<ActionResult> {
 }
 
 const updateSchema = z.object({
-  userId: z.string().min(1),
+  userId: z.string().min(1), // = email (ID del doc)
   active: z.boolean().optional(),
-  role: z.nativeEnum(Role).optional(),
+  role: z.enum(ROLES).optional(),
 });
 
 export async function updateUser(input: unknown): Promise<ActionResult> {
@@ -65,11 +64,11 @@ export async function updateUser(input: unknown): Promise<ActionResult> {
   const { userId, ...data } = parsed.data;
 
   // No permitir que el admin se desactive/despromueva a sí mismo (evita quedar fuera).
-  if (userId === admin.id && (data.active === false || data.role === Role.EDITOR)) {
+  if (userId === admin.id && (data.active === false || data.role === "EDITOR")) {
     return { ok: false, error: "no puedes quitarte tus propios permisos" };
   }
 
-  await prisma.user.update({ where: { id: userId }, data });
+  await db.collection(USERS).doc(userId).update(data);
   await recordAudit({ userId: admin.id, action: "USER_UPDATE", target: userId, detail: data });
   revalidatePath("/admin");
   return { ok: true };

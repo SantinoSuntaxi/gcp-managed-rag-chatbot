@@ -1,39 +1,44 @@
 import { redirect } from "next/navigation";
+import { Timestamp } from "firebase-admin/firestore";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/db";
+import { db, USERS, AUDIT_LOGS } from "@/lib/db";
+import type { UserDoc } from "@/lib/roles";
 import { AdminClient } from "./admin-client";
 
-// Página de administración: solo ADMIN. Carga usuarios y auditoría del servidor.
+// La página es server component: solo ADMIN. Lee usuarios y auditoría de Firestore.
+export const dynamic = "force-dynamic";
+
+function toIso(value: unknown): string {
+  if (value instanceof Timestamp) return value.toDate().toISOString();
+  if (value instanceof Date) return value.toISOString();
+  return "";
+}
+
 export default async function AdminPage() {
   const session = await auth();
   if (session?.user?.role !== "ADMIN") redirect("/documents");
 
-  const [users, audits] = await Promise.all([
-    prisma.user.findMany({ orderBy: { createdAt: "asc" } }),
-    prisma.auditLog.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      include: { user: { select: { email: true } } },
-    }),
+  const [usersSnap, auditSnap] = await Promise.all([
+    db.collection(USERS).orderBy("createdAt", "asc").get(),
+    db.collection(AUDIT_LOGS).orderBy("createdAt", "desc").limit(100).get(),
   ]);
 
-  return (
-    <AdminClient
-      users={users.map((u) => ({
-        id: u.id,
-        email: u.email,
-        name: u.name,
-        role: u.role,
-        active: u.active,
-      }))}
-      audits={audits.map((a) => ({
-        id: a.id,
-        when: a.createdAt.toISOString(),
-        who: a.user?.email ?? "—",
-        action: a.action,
-        target: a.target ?? "",
-        detail: a.detail ?? "",
-      }))}
-    />
-  );
+  const users = usersSnap.docs.map((d) => {
+    const u = d.data() as UserDoc;
+    return { id: d.id, email: u.email, name: u.name, role: u.role, active: u.active };
+  });
+
+  const audits = auditSnap.docs.map((d) => {
+    const a = d.data();
+    return {
+      id: d.id,
+      when: toIso(a.createdAt),
+      who: a.userId ?? "—",
+      action: a.action ?? "",
+      target: a.target ?? "",
+      detail: a.detail ?? "",
+    };
+  });
+
+  return <AdminClient users={users} audits={audits} />;
 }

@@ -42,3 +42,6 @@ fake-gcs-data/
 # Playwright / tests
 test-results/
 playwright-report/
+
+# Claude Code runtime
+.claude/scheduled_tasks.lock

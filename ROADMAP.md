@@ -31,7 +31,10 @@
       `kb-sync` en local para simular Eventarc y probar el pipeline completo.
 - [ ] **T-203** `kb-sync`: handler Eventarc real (object finalized/deleted) en GCP.
 - [ ] **T-204** `kb-sync`: `import.ts` → Vertex AI Search `documents.import` / `purge`.
-- [ ] **T-205** Tests integración con fake-gcs + mock Vertex; migraciones Prisma formales (Cloud SQL).
+- [x] **T-205** Persistencia de la ingesta migrada **Postgres → Firestore** (emulador local).
+      ADR-0008. Motivo: costo/volumen. Redis se mantiene para rate-limit/budget del BFF.
+- [ ] **T-205b** Tests integración con emulador Firestore + fake-gcs + mock Vertex.
+- [ ] **T-207** Reglas de seguridad de Firestore + service accounts mínimas en GCP.
 - [ ] **T-206** Versionado de contenido en bucket (ya activado en Terraform) expuesto en la UI.
 
 ## Fase 3 — Conversational Agents real

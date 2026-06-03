@@ -1,0 +1,133 @@
+/* Página de administración */
+
+.admin-layout {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 28px 28px 48px;
+}
+
+.admin-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.admin-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--c-text);
+  letter-spacing: -.02em;
+  margin-bottom: 4px;
+}
+
+.admin-sub {
+  font-size: 14px;
+  color: var(--c-text-secondary);
+}
+
+/* ── Tabs ── */
+.admin-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--c-border);
+  margin-bottom: 20px;
+}
+
+.admin-tab {
+  padding: 8px 16px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--c-text-secondary);
+  cursor: pointer;
+  transition: color .12s, border-color .12s;
+  font-family: inherit;
+  margin-bottom: -1px;
+}
+
+.admin-tab:hover        { color: var(--c-text); }
+.admin-tab-active       { color: var(--c-primary); border-bottom-color: var(--c-primary); }
+
+/* ── Panel de contenido ── */
+.admin-panel {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+/* ── Sección crear usuario ── */
+.admin-create-user {
+  padding: 24px;
+  border-top: 1px solid var(--c-border);
+  background: var(--gray-50);
+}
+
+.admin-section-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--c-text);
+  margin-bottom: 16px;
+}
+
+.admin-section-desc {
+  padding: 16px 20px;
+  font-size: 13px;
+  color: var(--c-text-secondary);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.create-user-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-items: end;
+}
+
+.create-user-form > button { grid-column: span 2; justify-self: start; }
+
+/* ── Tabla usuarios ── */
+.user-name  { font-size: 14px; font-weight: 600; color: var(--c-text); }
+.user-email { font-size: 12px; color: var(--c-text-secondary); margin-top: 2px; }
+.user-actions { display: flex; gap: 6px; }
+
+/* ── Auditoría ── */
+.audit-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--c-border);
+  background: var(--gray-50);
+}
+
+.audit-filter-select { width: 220px; }
+
+.audit-time   { font-size: 12px; color: var(--c-text-tertiary); white-space: nowrap; }
+.audit-who    { font-size: 13px; color: var(--c-text); }
+.audit-target { font-size: 13px; color: var(--c-text-secondary); font-family: 'SF Mono', monospace; font-size: 12px; }
+.audit-detail { font-size: 12px; color: var(--c-text-tertiary); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audit-empty  { text-align: center; padding: 24px; color: var(--c-text-tertiary); font-size: 13px; }
+
+/* ── Badge de acción (colores por data-action) ── */
+.audit-action-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: var(--gray-100);
+  color: var(--c-text-secondary);
+}
+
+.audit-action-badge[data-action="LOGIN"]            { background: var(--sky-100); color: var(--sky-700); }
+.audit-action-badge[data-action="LOGOUT"]           { background: var(--gray-100); color: var(--gray-500); }
+.audit-action-badge[data-action="DOCUMENT_PUBLISH"] { background: #d1fae5; color: #065f46; }
+.audit-action-badge[data-action="DOCUMENT_EDIT"]    { background: #fef3c7; color: #92400e; }
+.audit-action-badge[data-action="USER_CREATE"]      { background: #ede9fe; color: #5b21b6; }
+.audit-action-badge[data-action="USER_UPDATE"]      { background: #fef9c3; color: #713f12; }

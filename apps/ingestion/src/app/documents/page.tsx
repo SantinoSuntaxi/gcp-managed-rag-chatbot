@@ -1,145 +1,103 @@
+import Link from "next/link";
 import { listDocuments } from "@/lib/gcs";
 import { DocumentEditor } from "./document-editor";
+import "./docs-page.css";
 
 export const dynamic = "force-dynamic";
 
-// Formatea la fecha de actualización de manera legible
-function formatDate(iso: string): string {
+function timeAgo(iso: string): string {
   if (!iso) return "—";
-  const d = new Date(iso);
-  return d.toLocaleDateString("es-EC", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins  = Math.floor(diff / 60000);
+  const hours = Math.floor(diff / 3600000);
+  const days  = Math.floor(diff / 86400000);
+  if (mins  < 1)   return "ahora mismo";
+  if (mins  < 60)  return `hace ${mins} min`;
+  if (hours < 24)  return `hace ${hours} h`;
+  return `hace ${days} d`;
 }
 
 export default async function DocumentsPage({
   searchParams,
 }: {
-  searchParams: { edit?: string; category?: string };
+  searchParams: Promise<{ edit?: string; category?: string }>;
 }) {
+  // Next.js 15: searchParams es Promise
+  const params = await searchParams;
   const docs = await listDocuments().catch(() => []);
-  const editSlug = searchParams.edit;
-  const editCategory = searchParams.category;
-  const editingDoc = docs.find((d) => d.slug === editSlug && d.category === editCategory) ?? null;
+  const editingDoc = docs.find(
+    (d) => d.slug === params.edit && d.category === params.category,
+  ) ?? null;
 
   return (
-    <main style={{ maxWidth: 1400, margin: "0 auto", padding: "1.5rem 1rem" }}>
-      <h1 style={{ margin: "0 0 1.2rem", fontSize: "1.4rem" }}>Documentos del bot</h1>
-
-      <div style={{ display: "grid", gridTemplateColumns: "320px 1fr", gap: 24, alignItems: "start" }}>
-
-        {/* ── Columna izquierda: lista de documentos ── */}
-        <div>
-          <div style={{
-            border: "1px solid #dee2e6",
-            borderRadius: 8,
-            overflow: "hidden",
-            background: "#fff",
-          }}>
-            <div style={{
-              padding: "10px 14px",
-              background: "#f8f9fa",
-              borderBottom: "1px solid #dee2e6",
-              fontSize: 13,
-              fontWeight: 600,
-              color: "#495057",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}>
-              <span>En el bucket ({docs.length})</span>
-              <a
-                href="/documents"
-                style={{ fontSize: 12, color: "#0070f3", textDecoration: "none", fontWeight: 400 }}
-              >
-                + Nuevo
-              </a>
-            </div>
-
-            {docs.length === 0 ? (
-              <p style={{ padding: "16px", fontSize: 13, color: "#868e96", margin: 0 }}>
-                Sin documentos aún. Crea el primero con el editor.
-              </p>
-            ) : (
-              <div style={{ maxHeight: "calc(100vh - 220px)", overflowY: "auto" }}>
-                {docs.map((doc) => {
-                  const isEditing = doc.slug === editSlug && doc.category === editCategory;
-                  return (
-                    <div
-                      key={doc.gcsPath}
-                      style={{
-                        padding: "10px 14px",
-                        borderBottom: "1px solid #f0f0f0",
-                        background: isEditing ? "#e8f0fe" : "transparent",
-                      }}
-                    >
-                      <div style={{ fontSize: 13, fontWeight: 600, color: "#212529", marginBottom: 2 }}>
-                        {doc.title || doc.slug}
-                      </div>
-                      <div style={{ fontSize: 11, color: "#868e96", marginBottom: 6 }}>
-                        {doc.category}
-                        {doc.price ? ` · $${doc.price}` : ""}
-                        {doc.valid_until ? ` · hasta ${doc.valid_until}` : ""}
-                      </div>
-                      <div style={{ fontSize: 11, color: "#adb5bd", marginBottom: 6 }}>
-                        {formatDate(doc.updated)}
-                      </div>
-                      <div style={{ display: "flex", gap: 6 }}>
-                        <a
-                          href={`/documents?edit=${doc.slug}&category=${doc.category}`}
-                          style={actionLinkStyle(isEditing)}
-                        >
-                          ✎ Editar
-                        </a>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+    <main className="docs-layout">
+      {/* ── Sidebar izquierdo ── */}
+      <aside className="docs-sidebar">
+        <div className="docs-sidebar-header">
+          <span className="docs-sidebar-title">Documentos</span>
+          <span className="badge badge-editor">{docs.length}</span>
         </div>
 
-        {/* ── Columna derecha: editor ── */}
-        <div style={{ background: "#fff", border: "1px solid #dee2e6", borderRadius: 8, padding: 20 }}>
+        <div className="docs-sidebar-new">
+          <Link href="/documents" className="btn btn-primary btn-sm btn-new-doc">
+            + Nuevo documento
+          </Link>
+        </div>
+
+        <div className="docs-list">
+          {docs.length === 0 ? (
+            <div className="docs-empty">
+              <p>Sin documentos todavía.</p>
+              <p>Crea el primero con el editor.</p>
+            </div>
+          ) : (
+            docs.map((doc) => {
+              const active = doc.slug === params.edit && doc.category === params.category;
+              return (
+                <Link
+                  key={doc.gcsPath}
+                  href={`/documents?edit=${doc.slug}&category=${doc.category}`}
+                  className={`doc-item${active ? " doc-item-active" : ""}`}
+                >
+                  <div className="doc-item-title">{doc.title || doc.slug}</div>
+                  <div className="doc-item-meta">
+                    <span className="badge badge-editor">{doc.category}</span>
+                    {doc.price ? <span className="doc-price">${doc.price}</span> : null}
+                    {doc.valid_until ? <span className="doc-until">hasta {doc.valid_until}</span> : null}
+                  </div>
+                  <div className="doc-item-time">{timeAgo(doc.updated)}</div>
+                </Link>
+              );
+            })
+          )}
+        </div>
+      </aside>
+
+      {/* ── Panel principal ── */}
+      <section className="docs-main">
+        <div className="docs-main-header">
           {editingDoc ? (
             <>
-              <div style={{
-                marginBottom: 16,
-                padding: "8px 12px",
-                background: "#e8f0fe",
-                borderRadius: 6,
-                fontSize: 13,
-                color: "#1a56db",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}>
-                <span>Editando: <strong>{editingDoc.title}</strong></span>
-                <a href="/documents" style={{ color: "#1a56db", fontSize: 12 }}>Cancelar</a>
+              <div>
+                <h1 className="docs-main-title">Editando documento</h1>
+                <p className="docs-main-sub">{editingDoc.title}</p>
               </div>
-              <DocumentEditor initialDoc={editingDoc} />
+              <Link href="/documents" className="btn btn-secondary btn-sm">
+                ✕ Cancelar
+              </Link>
             </>
           ) : (
-            <>
-              <h2 style={{ margin: "0 0 1rem", fontSize: "1rem", color: "#495057" }}>Nuevo documento</h2>
-              <DocumentEditor />
-            </>
+            <div>
+              <h1 className="docs-main-title">Nuevo documento</h1>
+              <p className="docs-main-sub">Elige una plantilla y completa el contenido</p>
+            </div>
           )}
         </div>
 
-      </div>
+        <div className="docs-main-body">
+          <DocumentEditor key={editingDoc?.slug ?? "new"} initialDoc={editingDoc} />
+        </div>
+      </section>
     </main>
   );
-}
-
-function actionLinkStyle(active: boolean): React.CSSProperties {
-  return {
-    fontSize: 11,
-    padding: "2px 8px",
-    borderRadius: 4,
-    border: `1px solid ${active ? "#0070f3" : "#dee2e6"}`,
-    background: active ? "#0070f3" : "#fff",
-    color: active ? "#fff" : "#495057",
-    textDecoration: "none",
-    cursor: "pointer",
-  };
 }

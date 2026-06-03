@@ -5,7 +5,6 @@ import { db, USERS, AUDIT_LOGS } from "@/lib/db";
 import type { UserDoc } from "@/lib/roles";
 import { AdminClient } from "./admin-client";
 
-// La página es server component: solo ADMIN. Lee usuarios y auditoría de Firestore.
 export const dynamic = "force-dynamic";
 
 function toIso(value: unknown): string {
@@ -14,13 +13,18 @@ function toIso(value: unknown): string {
   return "";
 }
 
+function isToday(iso: string): boolean {
+  if (!iso) return false;
+  return new Date(iso).toDateString() === new Date().toDateString();
+}
+
 export default async function AdminPage() {
   const session = await auth();
   if (session?.user?.role !== "ADMIN") redirect("/documents");
 
   const [usersSnap, auditSnap] = await Promise.all([
     db.collection(USERS).orderBy("createdAt", "asc").get(),
-    db.collection(AUDIT_LOGS).orderBy("createdAt", "desc").limit(100).get(),
+    db.collection(AUDIT_LOGS).orderBy("createdAt", "desc").limit(200).get(),
   ]);
 
   const users = usersSnap.docs.map((d) => {
@@ -40,5 +44,21 @@ export default async function AdminPage() {
     };
   });
 
-  return <AdminClient users={users} audits={audits} />;
+  // Estadísticas calculadas del lado servidor
+  const loginsToday = audits.filter((a) => a.action === "LOGIN" && isToday(a.when)).length;
+  const docsToday   = audits.filter((a) => a.action === "DOCUMENT_PUBLISH" && isToday(a.when)).length;
+  const totalDocs   = audits.filter((a) => a.action === "DOCUMENT_PUBLISH").length;
+
+  return (
+    <AdminClient
+      users={users}
+      audits={audits.slice(0, 100)}
+      stats={{
+        loginsToday,
+        docsToday,
+        totalDocs,
+        totalUsers: users.filter((u) => u.active).length,
+      }}
+    />
+  );
 }

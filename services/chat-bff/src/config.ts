@@ -15,10 +15,12 @@ const schema = z.object({
   SESSION_SIGNING_KEY: z.string().min(16, "SESSION_SIGNING_KEY demasiado corta"),
   SESSION_TTL_SECONDS: z.coerce.number().default(1800),
 
-  RATE_LIMIT_PER_SESSION_PER_MIN: z.coerce.number().default(10),
-  RATE_LIMIT_PER_IP_PER_MIN: z.coerce.number().default(30),
-  BUDGET_MAX_TURNS_PER_SESSION: z.coerce.number().default(40),
-  BUDGET_MAX_TURNS_PER_DAY_GLOBAL: z.coerce.number().default(50000),
+  // Anti-abuso (ventana por minuto)
+  RATE_LIMIT_PER_SESSION_PER_MIN: z.coerce.number().default(10), // ráfagas por sesión
+  RATE_LIMIT_PER_IP_PER_MIN: z.coerce.number().default(20),      // ráfagas por IP
+  // Kill-switch de presupuesto (se evalúa ANTES de llamar a Dialogflow, que cobra)
+  BUDGET_MAX_TURNS_PER_SESSION: z.coerce.number().default(10),    // máx. preguntas por sesión
+  BUDGET_MAX_TURNS_PER_DAY_GLOBAL: z.coerce.number().default(3000), // tope total diario
 
   DIALOGFLOW_AGENT_ID: z.string().default(""),
   DIALOGFLOW_LOCATION: z.string().default("global"),

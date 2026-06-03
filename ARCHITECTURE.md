@@ -120,6 +120,38 @@ flowchart TB
   genera respuestas grounded con citaciones. Ver
   [ADR-0002](docs/adr/0002-conversational-agents-data-store.md).
 
+> **¿Por qué un widget propio + BFF y no embeber Dialogflow directo?**
+> Embeber el "Dialogflow Messenger" de Google en la web del cliente (o llamar a la
+> API desde el navegador) es la opción simple, pero **se descarta**: no permite
+> imponer nuestros límites de sesión/IP/costo, expone credenciales o depende del
+> control de Google, y no permite el geo-fencing ni cortar IPs. El patrón
+> **widget estático + BFF propio** (ADR-0004) pone TODO el control del lado servidor.
+> El widget es un `.js` estático (servido por CDN, no "corre" en una máquina); lo que
+> corre en Cloud Run y concentra el control es el **chat-bff**.
+
+### 4.2.1 Exposición pública y control de abuso (valores reales del proyecto)
+
+El BFF es el único punto expuesto al mundo. Cada turno pasa por estas defensas en
+orden, y **solo el último paso incurre en costo** (llamada a Dialogflow):
+
+```
+Cloud Armor (borde) → sesión → rate-limit → presupuesto → prompt-guard → Dialogflow
+```
+
+| Control | Umbral | Dónde | Qué hace al superarse |
+|---|---|---|---|
+| Tope global diario | **3000 turnos/día** | `budget.ts` | La 3001 recibe mensaje amable; **no llama a Dialogflow** |
+| Tope por sesión | **10 preguntas/sesión** | `budget.ts` | Corta esa sesión |
+| Ráfaga por sesión | **10/min** | `ratelimit.ts` | HTTP 429 |
+| Ráfaga por IP | **20/min** | `ratelimit.ts` | HTTP 429 |
+| DDoS / scraping por IP | rate-based ban | Cloud Armor | Banea la IP en el borde (antes del BFF) |
+| Geo | solo `EC` | Cloud Armor | 403 fuera de Ecuador |
+| Inyección/jailbreak | heurísticas | `promptGuard.ts` | 422 sin gastar turno |
+
+Estos números viven en variables de entorno (`.env` / Secret Manager) y se ajustan
+sin recompilar. El **tope global diario es la red de seguridad final**: aunque todo
+lo demás falle, el costo del día está acotado.
+
 ### 4.3 Plano de seguridad y borde
 
 - **Global HTTPS Load Balancer + Cloud Armor** con dos políticas (ver

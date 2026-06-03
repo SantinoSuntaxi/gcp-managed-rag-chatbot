@@ -6,8 +6,8 @@ Defensa en profundidad. Cada capa asume que la anterior puede fallar.
 
 | Amenaza | Mitigación principal | Dónde |
 |---|---|---|
-| Bot agota el presupuesto (runaway cost) | Topes de turnos por sesión + global diario; budget alerts | `chat-bff/budget.ts`, GCP Budgets |
-| Abuso / scraping del chat | Rate-limit por sesión+IP, rate-based ban en Armor | `ratelimit.ts`, `armor.tf` |
+| Bot agota el presupuesto (runaway cost) | Tope **3000 turnos/día global** + **10/sesión**; budget alerts | `chat-bff/budget.ts`, GCP Budgets |
+| Abuso / scraping del chat | Rate-limit **10/min sesión, 20/min IP** + rate-based ban en Armor | `ratelimit.ts`, `armor.tf` |
 | Prompt injection / jailbreak | Heurísticas + grounding "solo corpus" en CX | `promptGuard.ts`, config CX |
 | Robo de credenciales desde el cliente | Cero secretos en el widget; todo por BFF | ADR-0004 |
 | Acceso no autorizado a la ingesta | Allow-list IP empresa + IAP | `armor.tf`, IAP |

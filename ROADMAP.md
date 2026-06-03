@@ -37,19 +37,43 @@
 - [ ] **T-207** Reglas de seguridad de Firestore + service accounts mínimas en GCP.
 - [ ] **T-206** Versionado de contenido en bucket (ya activado en Terraform) expuesto en la UI.
 
-## Fase 3 — Conversational Agents real
+## Fase 3 — Conversational Agents real (el chatbot responde)
 
-- [ ] **T-301** Crear agente Dialogflow CX + Data Store handler (Terraform/gcloud).
-- [ ] **T-302** `chat-bff`: cliente Dialogflow CX real (`streamingDetectIntent`) detrás de `MODE`.
-- [ ] **T-303** Tests de contrato contra proyecto `dev` (nightly, no en cada PR).
-- [ ] **T-304** Citaciones/grounding en la respuesta del widget.
+> Objetivo: que el widget, hablando solo con el BFF, obtenga respuestas reales del
+> Data Store. Todo probado en local primero (BFF apuntando a Dialogflow real).
 
-## Fase 4 — Seguridad y borde (Cloud Armor)
+- [ ] **T-301** Crear agente Dialogflow CX + Data Store handler.
+      1. `gcloud services enable dialogflow.googleapis.com`
+      2. `gcloud beta dialogflow cx agents create` (cáscara del agente)
+      3. Consola web: conectar el Data Store `my-kb-datastore_0000000000000`
+      4. Consola web: probar con "¿cuánto cuesta el plan de fibra?"
+      5. Exportar la config del agente a JSON y versionar en `infra/dialogflow/`
+- [ ] **T-302** `chat-bff`: implementar `DialogflowCxClient` real en `dialogflow.ts`
+      (`streamingDetectIntent`), conmutable por `APP_MODE`. Dar al SA del BFF el rol
+      `roles/dialogflow.client`.
+- [ ] **T-303** `chat-bff`: completar el cliente Dialogflow → mapear `responseMessages`
+      a fragmentos SSE + extraer citaciones del Data Store.
+- [ ] **T-304** `widget`: conectar al BFF (`/session` + `/chat` SSE), render de la
+      respuesta + citaciones. Probar en una página HTML de prueba en local.
+- [ ] **T-305** Tests de contrato contra el proyecto real (nightly, no en cada PR).
 
-- [ ] **T-401** Global HTTPS LB + Cloud Armor Policy A (geo EC + WAF + rate bans) para widget/BFF.
-- [ ] **T-402** Cloud Armor Policy B (allow-list IPs empresa) + IAP para app de ingesta.
-- [ ] **T-402** CDN para servir el widget estático.
-- [ ] **T-403** Security review completo (`/security-review`) + pentest del widget y BFF.
+## Fase 4 — Exposición pública segura (Cloud Run + Cloud Armor + CDN)
+
+> Objetivo: servir el chatbot al mundo (solo Ecuador) con todo el control de abuso
+> y costo. El widget queda como 1 línea de `<script>` para el cliente.
+
+- [ ] **T-401** Desplegar `chat-bff` a **Cloud Run** (región cercana a Ecuador).
+      Memorystore Redis (tier Standard, HA) para sesiones/rate-limit/budget.
+      Variables reales: `BUDGET_MAX_TURNS_PER_DAY_GLOBAL=3000`, `BUDGET_MAX_TURNS_PER_SESSION=10`,
+      `RATE_LIMIT_PER_IP_PER_MIN=20`. Secretos en Secret Manager.
+- [ ] **T-402** **Global HTTPS LB + Cloud Armor Policy A** delante del BFF:
+      geo `EC`, WAF OWASP, rate-based ban por IP (anti-DDoS), (opcional reCAPTCHA en `/session`).
+- [ ] **T-403** **Cloud CDN** para servir `widget.js` (build de `apps/widget`).
+      Recomendar al cliente el snippet con **SRI** + `defer`.
+- [ ] **T-404** **Cloud Armor Policy B** (allow-list IPs empresa) + **IAP** para la app de ingesta.
+- [ ] **T-405** **Budget alerts** de GCP + acción de kill-switch automática.
+- [ ] **T-406** Security review (`/security-review`) + pentest del widget y BFF
+      (sesión caducada/manipulada, rate-limit, budget, prompt-injection, CORS/origin).
 
 ## Fase 5 — Observabilidad y Looker
 

@@ -6,8 +6,6 @@ import { db, USERS } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import type { UserDoc } from "@/lib/roles";
 
-// Runtime Node: aquí sí se usa Firestore + bcrypt (no compatible con edge).
-// El usuario se guarda en la colección `users` con el email como ID (unicidad gratis).
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   session: { strategy: "jwt" },
@@ -29,8 +27,42 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     }),
   ],
+  callbacks: {
+    // jwt y session van aquí (Node runtime) para poder leer Firestore como fallback.
+    // next-auth v5 beta a veces no transfiere campos custom desde `authorize` al callback;
+    // si el rol no está en el token, lo buscamos directamente en Firestore.
+    async jwt({ token, user }) {
+      if (user) {
+        // Primera vez: viene del authorize — intentamos tomar el rol del objeto user
+        const customRole = (user as Record<string, unknown>).role as string | undefined;
+        if (customRole) token.role = customRole;
+      }
+
+      // Fallback: si el rol sigue sin estar en el token, lo buscamos en Firestore.
+      // Esto cubre el caso en que next-auth no propagó el campo custom.
+      if (!token.role && token.email) {
+        try {
+          const snap = await db.collection(USERS).doc(token.email as string).get();
+          if (snap.exists) {
+            const data = snap.data() as UserDoc;
+            token.role = data.role;
+          }
+        } catch {
+          // Si Firestore falla, el token sigue sin rol pero la sesión no muere.
+        }
+      }
+
+      return token;
+    },
+
+    session({ session, token }) {
+      if (session.user) {
+        session.user.role = token.role as "EDITOR" | "ADMIN" | undefined;
+      }
+      return session;
+    },
+  },
   events: {
-    // "qué hicieron cuando ingresan": registra cada login exitoso.
     async signIn({ user }) {
       await recordAudit({ userId: user.id, action: "LOGIN", target: user.email ?? undefined });
     },

@@ -101,6 +101,47 @@
 
 .btn-new-doc { width: 100%; justify-content: center; }
 
+/* ── Botones de acción en cada ítem de la lista ── */
+.doc-item-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.doc-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--c-border);
+  background: white;
+  color: var(--c-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+  font-family: inherit;
+}
+
+.doc-action-btn:hover {
+  background: var(--gray-100);
+  color: var(--c-text);
+  border-color: var(--c-border-strong);
+}
+
+.doc-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.doc-action-preview:hover {
+  background: var(--sky-50);
+  color: var(--sky-700);
+  border-color: var(--sky-200);
+}
+
 /* ── Panel principal ── */
 .docs-main {
   display: flex;

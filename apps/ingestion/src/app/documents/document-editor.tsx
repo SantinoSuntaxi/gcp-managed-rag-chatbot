@@ -14,6 +14,7 @@ import CharacterCount from "@tiptap/extension-character-count";
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Toolbar } from "./toolbar";
+import { PreviewModal } from "./preview-modal";
 import { TEMPLATES, CATEGORIES, EMPTY_META, type DocMeta } from "./templates";
 import { publishDocument, loadDocument } from "@/lib/actions/documents";
 import type { DocumentEntry } from "@/lib/gcs";
@@ -41,7 +42,6 @@ export function DocumentEditor({ initialDoc }: Props) {
   const [status, setStatus] = useState<Status>("idle");
   const [statusMsg, setStatusMsg] = useState("");
   const [showPreview, setShowPreview] = useState(false);
-  const [previewHtml, setPreviewHtml] = useState("");
   const [selectedTemplate, setSelectedTemplate] = useState("libre");
 
   const editor = useEditor({
@@ -200,8 +200,8 @@ export function DocumentEditor({ initialDoc }: Props) {
         </span>
         <div className="editor-actions">
           <button type="button" className="btn btn-secondary btn-sm"
-            onClick={() => { setPreviewHtml(editor?.getHTML() ?? ""); setShowPreview((v) => !v); }}>
-            {showPreview ? "Cerrar vista previa" : "👁 Vista previa"}
+            onClick={() => setShowPreview(true)}>
+            👁 Vista previa
           </button>
           <button type="button" className="btn btn-primary"
             disabled={status === "saving"} onClick={publish}>
@@ -215,23 +215,21 @@ export function DocumentEditor({ initialDoc }: Props) {
         )}
       </div>
 
-      {/* Vista previa */}
-      {showPreview && (
-        <div className="preview-container">
-          <div className="preview-header">
-            <span className="preview-title">👁 Vista previa · {meta.title || "Sin título"}</span>
-            <button type="button" className="btn btn-secondary btn-sm"
-              onClick={() => setShowPreview(false)}>Cerrar</button>
-          </div>
-          <div className="preview-meta">
-            {meta.category && <span>📂 {meta.category}</span>}
-            {meta.price && <span>💰 ${meta.price} {meta.currency}</span>}
-            {meta.valid_from && <span>📅 Desde {meta.valid_from}</span>}
-            {meta.valid_until && <span>⏳ Hasta {meta.valid_until}</span>}
-            {meta.tags && <span>🏷️ {meta.tags}</span>}
-          </div>
-          <div className="preview-panel" dangerouslySetInnerHTML={{ __html: previewHtml }} />
-        </div>
+      {/* Modal de vista previa — muestra el borrador actual del editor */}
+      {showPreview && editor && (
+        <PreviewModal
+          title={meta.title || "Sin título"}
+          meta={{
+            category:    meta.category,
+            price:       meta.price,
+            currency:    meta.currency,
+            valid_from:  meta.valid_from,
+            valid_until: meta.valid_until,
+            tags:        meta.tags,
+          }}
+          html={editor.getHTML()}
+          onClose={() => setShowPreview(false)}
+        />
       )}
     </div>
   );

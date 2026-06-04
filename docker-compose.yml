@@ -62,7 +62,9 @@ services:
     environment:
       FIRESTORE_PROJECT_ID: telco-rag-dev
       PORT: "8080"
-    ports: ["8085:8080"]
+    # Sin mapeo de puerto al host: la app le habla por la red interna (firestore:8080).
+    # Evita choques con otros proyectos. Para debug desde el Mac: docker compose exec firestore ...
+    expose: ["8080"]
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/ || exit 1"]
       interval: 5s

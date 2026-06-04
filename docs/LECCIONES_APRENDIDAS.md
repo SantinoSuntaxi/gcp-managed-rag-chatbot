@@ -69,6 +69,22 @@ en local; usar el SDK solo en GCP. Además fake-gcs necesita `-external-url` par
 mediaLink no apunten a `0.0.0.0`.
 **Fase/Tarea:** T-204.
 
+## 2026-06-04 — Recrear el emulador de Firestore deja la app con conexión muerta
+**Contexto:** Tras varios reinicios por choques de puerto, el contenedor de Firestore
+se recreó pero el de ingesta (Next.js) siguió corriendo. El login empezó a fallar con
+`CredentialsSignin` aunque la contraseña era correcta.
+**Qué aprendí:** Dos problemas combinados: (1) el emulador `mtlynch/firestore-emulator`
+guarda datos **en memoria** — al recrearlo se pierde todo (aunque el seed re-siembra al
+arrancar la ingesta). (2) El proceso Next.js mantiene una **conexión gRPC a la IP del
+contenedor viejo** de Firestore; al recrearse, esa IP muere y `authorize()` falla en
+silencio (NextAuth lo reporta como `CredentialsSignin` genérico).
+**Cómo lo aplico:** Si recreas el contenedor de Firestore, **reinicia también la ingesta**
+(`docker compose restart ingestion`) para que reconecte y re-siembre. Para diagnosticar:
+`docker compose exec ingestion npx tsx scripts/reset-admin.ts` verifica el hash y reescribe
+el admin. Regla general: contenedores con conexión persistente (gRPC/DB) deben reiniciarse
+si su dependencia se recrea.
+**Fase/Tarea:** operación local.
+
 <!-- Próximas entradas: control de costos en Conversational Agents, latencia GCP
      hacia Ecuador, sorpresas de Eventarc/idempotencia, tuning de grounding en CX,
      uso de modelos de Claude por tipo de tarea, etc. -->

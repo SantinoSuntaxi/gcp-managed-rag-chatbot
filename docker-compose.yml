@@ -23,25 +23,21 @@ services:
   chat-bff:
     build: ./services/chat-bff
     environment:
-      # ── MODO LOCAL (mock, sin costo) ───────────────────────────────────────
-      APP_MODE: local
+      # ── MODO DEMO: Dialogflow REAL (app my-chat-agent) ───────────────
+      # Solo Dialogflow es real (factura). Los contadores siguen en el emulador (gratis).
+      APP_MODE: gcp
       BFF_PORT: "8080"
       FIRESTORE_EMULATOR_HOST: firestore:8080   # contadores en el emulador (gratis)
       GOOGLE_CLOUD_PROJECT: telco-rag-dev
-
-      # ── MODO DEMO: Dialogflow REAL (genera facturación) ───────────────────
-      # Para usar tu agente de Conversational Agents, cambia APP_MODE a "gcp" y
-      # rellena estas 3 variables (los contadores SIGUEN en el emulador, gratis):
-      # APP_MODE: gcp
-      # GCP_PROJECT_ID: my-gcp-project-dev
-      # DIALOGFLOW_AGENT_ID: PEGA-AQUI-EL-ID-DEL-AGENTE
-      # DIALOGFLOW_LOCATION: global               # o la región donde creaste el agente
-      # DIALOGFLOW_LANGUAGE_CODE: es
-      # GOOGLE_APPLICATION_CREDENTIALS: /gcp/key.json
+      GCP_PROJECT_ID: my-gcp-project-dev
+      DIALOGFLOW_AGENT_ID: 00000000-0000-0000-0000-000000000001
+      DIALOGFLOW_LOCATION: global
+      DIALOGFLOW_LANGUAGE_CODE: es
+      GOOGLE_APPLICATION_CREDENTIALS: /gcp/key.json
     env_file: [.env]
     ports: ["8080:8080"]
-    # volumes:
-    #   - ./gcp-key.json:/gcp/key.json:ro         # [DEMO] credencial para Dialogflow
+    volumes:
+      - ./gcp-key.json:/gcp/key.json:ro          # credencial para Dialogflow
     depends_on:
       firestore: { condition: service_healthy }
 

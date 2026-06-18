@@ -95,6 +95,20 @@ gcloud billing projects link telco-rag-prod --billing-account=ACCOUNT_ID
 gcloud config set project telco-rag-prod
 ```
 
+**Qué debe salir:**
+```text
+gcloud billing accounts list
+  → ACCOUNT_ID            NAME                OPEN
+  → 01ABCD-234567-89EFGH  Mi cuenta de cobro  True
+
+gcloud billing projects link ...
+  → billingAccountName: billingAccounts/01ABCD-234567-89EFGH
+  → billingEnabled: true       ← esto confirma que quedó enlazado
+
+gcloud config set project ...
+  → Updated property [core/project].
+```
+
 ---
 
 ## 2. Preparar el estado de Terraform (una vez)
@@ -130,8 +144,33 @@ Con `deploy_edge = false` (el default) en tu `terraform.tfvars`:
 terraform init       # descarga los providers
 terraform validate   # valida la sintaxis
 terraform plan       # MUESTRA qué va a crear (revísalo)
-terraform apply      # crea todo (te pide confirmación)
+terraform apply      # crea todo (te pide confirmación; escribe: yes)
 ```
+
+**Qué debe salir en cada uno:**
+
+```text
+terraform init
+  → Terraform has been successfully initialized!
+
+terraform validate
+  → Success! The configuration is valid.
+
+terraform plan        (la ÚLTIMA línea es la importante)
+  → Plan: 54 to add, 0 to change, 0 to destroy.
+
+terraform apply       (al final, tras escribir 'yes')
+  → Apply complete! Resources: 54 added, 0 changed, 0 destroyed.
+  → Outputs:
+  →   artifact_registry = "southamerica-west1-docker.pkg.dev/PROYECTO/containers"
+  →   data_store_id     = "telco-kb"
+  →   chat_bff_url      = "https://chat-bff-xxxx.run.app"
+  →   ...
+```
+
+> El **primer** apply casi siempre da 1-3 errores de propagación (secretos, Eventarc).
+> Es normal — ver [Troubleshooting](#troubleshooting--errores-reales-del-primer-despliegue-y-su-causa).
+> Cargas los secretos (paso 5), vuelves a `terraform apply`, y termina en `Apply complete!`.
 
 Crea: APIs, bucket, Firestore, Artifact Registry, BigQuery, Secret Manager,
 Data Store + App de Chat, las 3 SAs, los 3 Cloud Run **públicos vía `*.run.app`**,
@@ -182,6 +221,21 @@ echo -n "$(openssl rand -base64 32)" | gcloud secrets versions add session-signi
 echo -n "$(openssl rand -base64 32)" | gcloud secrets versions add auth-secret --data-file=-
 ```
 
+**Qué debe salir:**
+```text
+Created version [1] of the secret [session-signing-key].
+Created version [1] of the secret [auth-secret].
+```
+
+Verifica que existan (opcional):
+```bash
+gcloud secrets versions list session-signing-key
+```
+```text
+NAME  STATE    CREATED              DESTROYED
+1     enabled  2026-06-18T...       -
+```
+
 | Comando (parte) | Qué hace |
 |---|---|
 | `openssl rand -base64 32` | Genera una llave aleatoria fuerte de 32 bytes |
@@ -219,6 +273,21 @@ gcloud run deploy chat-bff   --image=$AR/chat-bff:v1   --region=$REGION
 gcloud run deploy kb-sync    --image=$AR/kb-sync:v1    --region=$REGION
 gcloud run deploy ingestion  --image=$AR/ingestion:v1  --region=$REGION
 ```
+
+**Qué debe salir:**
+```text
+# docker push
+  → latest: digest: sha256:... size: ...
+
+# gcloud run deploy
+  → Deploying container to Cloud Run service [chat-bff]...
+  → ✓ Deploying... Done.
+  → Service [chat-bff] revision [chat-bff-00002-abc] has been deployed
+  →   and is serving 100 percent of traffic.
+  → Service URL: https://chat-bff-xxxx.run.app
+```
+
+> Reemplaza `PROJECT=telco-rag-prod` por tu proyecto real (ej. `my-gcp-project`).
 
 ### Opción B — CI/CD automático (recomendado para producción) → ver paso 8
 
@@ -295,6 +364,7 @@ temas de propagación. Es normal. Estos son los que vas a ver, ya resueltos en e
 | `Secret .../versions/latest was not found` (Cloud Run) | Las cajas de secretos existen pero están **vacías** | Corre los 2 comandos del [paso 5](#5-cargar-los-secretos-valores) y vuelve a `terraform apply` |
 | `Permission denied while using the Eventarc Service Agent` | El agente de Eventarc aún no tiene sus permisos (propagación) | Ya se le da el rol explícito en `eventarc.tf`. Si igual falla, espera 2 min y `terraform apply` otra vez |
 | `Still creating... [Xm]` en `google_firestore_field` | Configurar un TTL de Firestore es lento (5-10 min) | **No canceles** (Ctrl+C). Espera, es normal |
+| `cannot destroy service without setting deletion_protection=false` | Un Cloud Run quedó "roto" (tainted) por el fallo del secreto y hay que recrearlo, pero trae protección contra borrado | Ya resuelto: `deletion_protection = false` en `cloudrun.tf`. Carga los secretos y `terraform apply` |
 
 **Regla de oro:** si un recurso falla por propagación de permisos, **NO se pierde lo
 ya creado**. Solo vuelves a correr `terraform apply` y continúa desde donde quedó.

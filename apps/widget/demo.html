@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demo — Web del cliente (telco)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; color: #1a1a2e; }
+    .hero { background: linear-gradient(135deg, #0ea5e9, #0369a1); color: white; padding: 60px 40px; }
+    .hero h1 { margin: 0 0 8px; font-size: 32px; }
+    .hero p { margin: 0; opacity: .9; }
+    main { max-width: 800px; margin: 40px auto; padding: 0 20px; line-height: 1.7; }
+    .card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin: 16px 0; }
+    .note { background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px; padding: 14px 18px; font-size: 14px; color: #0369a1; }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <h1>Telco Ecuador</h1>
+    <p>Internet · TV · Telefonía · Nube — Esta es la web pública del cliente (simulada)</p>
+  </div>
+
+  <main>
+    <h2>Bienvenido</h2>
+    <p>Esta página simula el sitio web de la telco. El chatbot aparece como una
+       burbuja abajo a la derecha. Pruébalo preguntando sobre planes, precios o promociones.</p>
+
+    <div class="note">
+      💬 <strong>Prueba el chatbot</strong> (abajo a la derecha). Ejemplos:
+      "¿qué planes de internet tienen?", "¿cuánto cuesta el plan premium?",
+      "¿qué incluye el plan Ecuador 2026?"
+    </div>
+
+    <div class="card">
+      <h3>Nuestros servicios</h3>
+      <p>Ofrecemos internet de fibra óptica, televisión, telefonía y servicios de nube.
+         Pregúntale al asistente para más detalles.</p>
+    </div>
+
+    <p style="color:#64748b; font-size: 13px;">
+      El widget está aislado en Shadow DOM — no interfiere con esta página, y solo habla
+      con el BFF (nunca con GCP directamente).
+    </p>
+  </main>
+
+  <!-- Esto es lo ÚNICO que el cliente pega en su web: una línea -->
+  <script src="/src/widget.js" data-bff="http://localhost:8080" defer></script>
+</body>
+</html>

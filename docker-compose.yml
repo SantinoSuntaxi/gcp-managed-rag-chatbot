@@ -12,6 +12,17 @@ services:
   # NOTA: ya NO hay Redis. Los contadores de rate-limit/budget viven en Firestore
   # (ADR-0009) — ahorra Memorystore ($35-100/mes) y es suficiente a este volumen.
 
+  # Servidor estático que simula la web del cliente con el widget embebido.
+  # Sirve apps/widget en :5500 (origen permitido en WIDGET_ALLOWED_ORIGINS).
+  # Demo: http://localhost:5500/demo.html
+  widget-demo:
+    image: python:3.12-alpine
+    working_dir: /site
+    command: python -m http.server 5500
+    volumes:
+      - ./apps/widget:/site:ro
+    ports: ["5500:5500"]
+
   # Emulador de GCS — solo lo usa el modo local.
   # En modo híbrido la ingesta escribe al bucket real my-kb-bucket-dev.
   fake-gcs:

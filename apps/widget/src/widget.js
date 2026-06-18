@@ -49,7 +49,8 @@
         .decode(value)
         .split("\n")
         .filter((l) => l.startsWith("data:"))
-        .forEach((l) => onChunk(l.slice(5).trim()));
+        // Preservar el espacio del contenido (no usar trim, que pega las palabras).
+        .forEach((l) => onChunk(l.replace(/^data:\s?/, "")));
     }
     onDone();
   }

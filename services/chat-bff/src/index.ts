@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import { cors } from "hono/cors";
 import { z } from "zod";
 import { config } from "./config.js";
 import { db } from "./db.js";
@@ -12,6 +13,17 @@ import { makeAgentClient } from "./dialogflow.js";
 
 const agent = makeAgentClient();
 const app = new Hono();
+
+// CORS: el navegador bloquea el fetch del widget (otro origen) sin estas cabeceras.
+// Solo se permiten los orígenes de WIDGET_ALLOWED_ORIGINS (la web del cliente).
+app.use(
+  "*",
+  cors({
+    origin: config.WIDGET_ALLOWED_ORIGINS,
+    allowMethods: ["GET", "POST", "OPTIONS"],
+    allowHeaders: ["Content-Type"],
+  }),
+);
 
 const now = () => Math.floor(Date.now() / 1000);
 const clientIp = (h: Headers) => h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";

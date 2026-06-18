@@ -37,25 +37,21 @@
 - [ ] **T-207** Reglas de seguridad de Firestore + service accounts mínimas en GCP.
 - [ ] **T-206** Versionado de contenido en bucket (ya activado en Terraform) expuesto en la UI.
 
-## Fase 3 — Conversational Agents real (el chatbot responde)
+## Fase 3 — Conversational Agents real (el chatbot responde) ✅ FUNCIONANDO
 
-> Objetivo: que el widget, hablando solo con el BFF, obtenga respuestas reales del
-> Data Store. Todo probado en local primero (BFF apuntando a Dialogflow real).
+> ✅ Verificado 2026-06-04: el widget en el navegador habla con el BFF, que llama al
+> agente real (my-chat-agent) y responde con el contenido del bucket.
+> Detalle: [docs/FASE3_CONEXION_AGENTE.md](docs/FASE3_CONEXION_AGENTE.md).
 
-- [ ] **T-301** Crear agente Dialogflow CX + Data Store handler.
-      1. `gcloud services enable dialogflow.googleapis.com`
-      2. `gcloud beta dialogflow cx agents create` (cáscara del agente)
-      3. Consola web: conectar el Data Store `my-kb-datastore_0000000000000`
-      4. Consola web: probar con "¿cuánto cuesta el plan de fibra?"
-      5. Exportar la config del agente a JSON y versionar en `infra/dialogflow/`
-- [ ] **T-302** `chat-bff`: implementar `DialogflowCxClient` real en `dialogflow.ts`
-      (`streamingDetectIntent`), conmutable por `APP_MODE`. Dar al SA del BFF el rol
-      `roles/dialogflow.client`.
-- [ ] **T-303** `chat-bff`: completar el cliente Dialogflow → mapear `responseMessages`
-      a fragmentos SSE + extraer citaciones del Data Store.
-- [ ] **T-304** `widget`: conectar al BFF (`/session` + `/chat` SSE), render de la
-      respuesta + citaciones. Probar en una página HTML de prueba en local.
-- [ ] **T-305** Tests de contrato contra el proyecto real (nightly, no en cada PR).
+- [x] **T-301** Agente Dialogflow CX + Data Store: App `my-chat-agent` ya creada
+      en consola, conectada al Data Store. Agente `5ae182e5-...` en `global`.
+- [x] **T-302** `chat-bff`: `DialogflowCxClient` real implementado (`detectIntent`),
+      conmutable por `APP_MODE`. SA `kb-ingesta` con rol `roles/dialogflow.client`.
+- [x] **T-303** `chat-bff`: mapea `responseMessages` → fragmentos SSE. (Citaciones: pendiente.)
+- [x] **T-304** `widget`: conectado al BFF (sesión + chat SSE), burbuja flotante,
+      probado en `demo.html`. CORS añadido al BFF.
+- [ ] **T-305** Afinar el playbook del agente en consola (no expone razonamiento) + citaciones.
+- [ ] **T-306** Tests de contrato contra el proyecto real (nightly, no en cada PR).
 
 ## Fase 4 — Exposición pública segura (Cloud Run + Cloud Armor + CDN)
 

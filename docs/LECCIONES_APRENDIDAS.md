@@ -85,6 +85,29 @@ el admin. Regla general: contenedores con conexión persistente (gRPC/DB) deben 
 si su dependencia se recrea.
 **Fase/Tarea:** operación local.
 
+## 2026-06-04 — La API discoveryengine exige header de quota project con credenciales de usuario
+**Contexto:** Buscando el agente, las llamadas REST a `discoveryengine.googleapis.com`
+con `gcloud auth print-access-token` daban `PERMISSION_DENIED / SERVICE_DISABLED`
+("requires a quota project").
+**Qué aprendí:** Con credenciales de USUARIO (no service account), las APIs de
+discoveryengine/vertex exigen el header `x-goog-user-project: PROJECT_ID`. Sin él,
+fallan aunque el usuario tenga permisos. (Con service account no hace falta.)
+**Cómo lo aplico:** En cualquier `curl` a discoveryengine/vertex con token de usuario,
+agregar `-H "x-goog-user-project: PROJECT_ID"`. El error inicial enmascaró que SÍ
+existían los recursos (parecían "vacíos").
+**Fase/Tarea:** T-301.
+
+## 2026-06-04 — Una App de Chat de Agent Builder crea un agente Dialogflow CX por detrás
+**Contexto:** El escaneo de agentes Dialogflow CX no encontraba nada, pero el chat
+sí estaba configurado.
+**Qué aprendí:** Cuando creas una "App de Chat" (Engine SOLUTION_TYPE_CHAT) en Agent
+Builder/Conversational Agents, NO aparece como agente suelto — el agente Dialogflow CX
+está referenciado en `engine.chatEngineMetadata.dialogflowAgent`. Para el BFF se usa
+ese agente con `detectIntent`.
+**Cómo lo aplico:** Para encontrar el agente de una App de Chat, pedir el detalle del
+Engine y leer `chatEngineMetadata.dialogflowAgent`, no listar agentes directamente.
+**Fase/Tarea:** T-301.
+
 <!-- Próximas entradas: control de costos en Conversational Agents, latencia GCP
      hacia Ecuador, sorpresas de Eventarc/idempotencia, tuning de grounding en CX,
      uso de modelos de Claude por tipo de tarea, etc. -->

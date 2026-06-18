@@ -1,15 +1,16 @@
 # Estado actual del proyecto — Punto de retomada
 
-> Nota de handoff para continuar el trabajo. Última sesión: 2026-06-03.
-> Próxima sesión: **contenedores / despliegue a Cloud Run (Fase 4)**.
+> Nota de handoff para continuar el trabajo. Última sesión: 2026-06-04.
+> Próxima sesión: **afinar el playbook del agente + Fase 4 (despliegue Cloud Run)**.
 
 ---
 
-## ✅ Lo que YA funciona (verificado)
+## ✅ Lo que YA funciona (verificado end-to-end con GCP real)
 
 ```
-Editor (app web)  →  GCS real  →  kb-sync  →  Vertex AI Search
-   TipTap            bucket real    JSONL        Data Store indexado
+Navegador (widget burbuja) → chat-bff (sesión+límites+budget) → Conversational Agents → Data Store
+       ↑                                                                                      ↑
+Editor (TipTap) → GCS real → kb-sync → Vertex AI Search ────────────────────────────────────┘
 ```
 
 - **App de ingesta** (Next.js + TipTap): login con roles, editor con plantillas,
@@ -17,7 +18,12 @@ Editor (app web)  →  GCS real  →  kb-sync  →  Vertex AI Search
 - **Auth + usuarios + auditoría**: Firestore (emulador local).
 - **Pipeline a Vertex AI Search**: kb-sync genera JSONL con metadata e importa al
   Data Store real. **Probado end-to-end con `my-gcp-project-dev`.**
-- **Controles de abuso del BFF** (config lista, aún en mock): 3000/día, 10/sesión,
+- **🆕 Chatbot RESPONDE de verdad** (Fase 3): el `chat-bff` (APP_MODE=gcp) llama al
+  agente real `my-chat-agent` y responde con el contenido del bucket. Ver
+  [FASE3_CONEXION_AGENTE.md](FASE3_CONEXION_AGENTE.md).
+- **🆕 Widget probado en navegador**: burbuja flotante en `http://localhost:5500/demo.html`.
+- **🆕 Contadores en Firestore** (no Redis — ADR-0009): rate-limit/budget verificados.
+- **Controles de abuso del BFF**: 3000/día, 10/sesión,
   20/min por IP.
 
 ---

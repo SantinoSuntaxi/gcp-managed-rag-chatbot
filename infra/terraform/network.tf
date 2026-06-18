@@ -1,13 +1,18 @@
 # =============================================================================
-# Load Balancer global + Serverless NEGs + Cloud Armor.
-# Solo se crea si se definen los dominios (chat_domain / ingesta_domain).
-# Cloud Armor:
-#   - chat-bff: geo Ecuador + rate-based ban (anti-DDoS) + default deny.
-#   - ingestion: allow-list de IPs de la empresa + default deny (+ IAP aparte).
+# FASE 2 — Borde de seguridad: Load Balancer + Cloud Armor.
+# TODO este archivo se activa solo cuando var.deploy_edge = true.
+# Requiere chat_domain (y opcionalmente ingesta_domain) configurados.
+#   - chat-bff:   geo Ecuador + rate-based ban (anti-DDoS) + default deny.
+#   - ingestion:  allow-list de IPs de la empresa + default deny (+ IAP aparte).
 # =============================================================================
+
+locals {
+  edge = var.deploy_edge ? 1 : 0
+}
 
 # ── Cloud Armor: política del chat público ──
 resource "google_compute_security_policy" "chat" {
+  count       = local.edge
   name        = "armor-chat"
   description = "chat-bff: solo Ecuador + anti-DDoS"
 
@@ -53,6 +58,7 @@ resource "google_compute_security_policy" "chat" {
 
 # ── Cloud Armor: política de la ingesta (IPs de la empresa) ──
 resource "google_compute_security_policy" "ingesta" {
+  count       = local.edge
   name        = "armor-ingesta"
   description = "ingestion: solo IPs de la empresa"
 
@@ -79,7 +85,7 @@ resource "google_compute_security_policy" "ingesta" {
 
 # ── Serverless NEGs (conectan Cloud Run al LB) ──
 resource "google_compute_region_network_endpoint_group" "chat" {
-  count                 = var.chat_domain != "" ? 1 : 0
+  count                 = local.edge
   name                  = "neg-chat"
   region                = var.region
   network_endpoint_type = "SERVERLESS"
@@ -87,7 +93,7 @@ resource "google_compute_region_network_endpoint_group" "chat" {
 }
 
 resource "google_compute_region_network_endpoint_group" "ingesta" {
-  count                 = var.ingesta_domain != "" ? 1 : 0
+  count                 = var.deploy_edge && var.ingesta_domain != "" ? 1 : 0
   name                  = "neg-ingesta"
   region                = var.region
   network_endpoint_type = "SERVERLESS"
@@ -96,18 +102,18 @@ resource "google_compute_region_network_endpoint_group" "ingesta" {
 
 # ── Backend services con Cloud Armor pegado ──
 resource "google_compute_backend_service" "chat" {
-  count           = var.chat_domain != "" ? 1 : 0
+  count           = local.edge
   name            = "be-chat"
   protocol        = "HTTPS"
-  security_policy = google_compute_security_policy.chat.id
+  security_policy = google_compute_security_policy.chat[0].id
   backend { group = google_compute_region_network_endpoint_group.chat[0].id }
 }
 
 resource "google_compute_backend_service" "ingesta" {
-  count           = var.ingesta_domain != "" ? 1 : 0
+  count           = var.deploy_edge && var.ingesta_domain != "" ? 1 : 0
   name            = "be-ingesta"
   protocol        = "HTTPS"
-  security_policy = google_compute_security_policy.ingesta.id
+  security_policy = google_compute_security_policy.ingesta[0].id
   backend { group = google_compute_region_network_endpoint_group.ingesta[0].id }
   # IAP se activa aquí cuando configures el OAuth consent (ver manual).
   # iap { oauth2_client_id = ...; oauth2_client_secret = ... }
@@ -115,12 +121,12 @@ resource "google_compute_backend_service" "ingesta" {
 
 # ── IP, certificado SSL gestionado, URL map, proxy y forwarding rule ──
 resource "google_compute_global_address" "lb" {
-  count = var.chat_domain != "" || var.ingesta_domain != "" ? 1 : 0
+  count = local.edge
   name  = "lb-ip"
 }
 
 resource "google_compute_managed_ssl_certificate" "lb" {
-  count = var.chat_domain != "" || var.ingesta_domain != "" ? 1 : 0
+  count = local.edge
   name  = "lb-cert"
   managed {
     domains = compact([var.chat_domain, var.ingesta_domain])
@@ -128,7 +134,7 @@ resource "google_compute_managed_ssl_certificate" "lb" {
 }
 
 resource "google_compute_url_map" "lb" {
-  count           = var.chat_domain != "" ? 1 : 0
+  count           = local.edge
   name            = "lb-urlmap"
   default_service = google_compute_backend_service.chat[0].id
 
@@ -149,14 +155,14 @@ resource "google_compute_url_map" "lb" {
 }
 
 resource "google_compute_target_https_proxy" "lb" {
-  count            = var.chat_domain != "" ? 1 : 0
+  count            = local.edge
   name             = "lb-proxy"
   url_map          = google_compute_url_map.lb[0].id
   ssl_certificates = [google_compute_managed_ssl_certificate.lb[0].id]
 }
 
 resource "google_compute_global_forwarding_rule" "lb" {
-  count                 = var.chat_domain != "" ? 1 : 0
+  count                 = local.edge
   name                  = "lb-fr"
   target                = google_compute_target_https_proxy.lb[0].id
   ip_address            = google_compute_global_address.lb[0].id

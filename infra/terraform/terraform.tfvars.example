@@ -7,12 +7,18 @@ kb_bucket_name = "telco-rag-kb-prod-UNICO"   # nombre global único del bucket
 
 admin_email = "admin@telco.com.ec"           # admin inicial de la app de ingesta
 
-# Seguridad de borde
+# ── DESPLIEGUE EN 2 FASES ──────────────────────────────────────────────────
+# FASE 1 (probar): deploy_edge = false. Servicios públicos vía *.run.app. SIN
+#   LB ni Cloud Armor. Dominios vacíos. Pruebas y ves la facturación.
+# FASE 2 (asegurar): deploy_edge = true + pones los dominios. Crea LB + Cloud
+#   Armor (geo EC + IP empresa) y cierra el ingress. terraform apply de nuevo.
+deploy_edge = false
+
+# Seguridad de borde (se usan en FASE 2)
 company_public_ips     = ["200.0.0.0/24"]    # IPs públicas de la empresa (ingesta)
 widget_allowed_origins = "https://www.telco.com.ec"
 
-# Dominios (opcional — si los pones, crea el LB + SSL gestionado).
-# Déjalos vacíos para empezar sin LB y usar las URLs internas primero.
+# Dominios — déjalos vacíos en FASE 1; ponlos en FASE 2.
 chat_domain    = ""                          # ej. "chat.telco.com.ec"
 ingesta_domain = ""                          # ej. "ingesta.telco.com.ec"
 

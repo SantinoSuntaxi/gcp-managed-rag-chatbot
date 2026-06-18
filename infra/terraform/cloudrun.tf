@@ -10,13 +10,15 @@
 
 locals {
   image_repo = "${var.region}-docker.pkg.dev/${var.project_id}/containers"
+  # FASE 1 (deploy_edge=false): público vía *.run.app. FASE 2: solo vía LB.
+  public_ingress = var.deploy_edge ? "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" : "INGRESS_TRAFFIC_ALL"
 }
 
 # --- chat-bff (BFF del widget) ---
 resource "google_cloud_run_v2_service" "chat_bff" {
   name     = "chat-bff"
   location = var.region
-  ingress  = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+  ingress  = local.public_ingress
 
   template {
     service_account = google_service_account.chat_bff.email
@@ -79,7 +81,7 @@ resource "google_cloud_run_v2_service" "chat_bff" {
 resource "google_cloud_run_v2_service" "kb_sync" {
   name     = "kb-sync"
   location = var.region
-  ingress  = "INGRESS_TRAFFIC_INTERNAL_ONLY"
+  ingress  = "INGRESS_TRAFFIC_ALL" # protegido por IAM: solo la SA de Eventarc lo invoca
 
   template {
     service_account = google_service_account.kb_sync.email
@@ -120,7 +122,7 @@ resource "google_cloud_run_v2_service" "kb_sync" {
 resource "google_cloud_run_v2_service" "ingestion" {
   name     = "ingestion"
   location = var.region
-  ingress  = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+  ingress  = local.public_ingress
 
   template {
     service_account = google_service_account.ingestion.email
@@ -162,10 +164,27 @@ resource "google_cloud_run_v2_service" "ingestion" {
   depends_on = [google_project_service.apis]
 }
 
-# Permitir que la SA de kb-sync sea invocada por Eventarc; e ingestion/chat solo vía LB.
+# kb-sync: solo lo invoca Eventarc (corre como la SA de kb-sync). NO allUsers.
 resource "google_cloud_run_v2_service_iam_member" "kb_sync_invoker" {
   name     = google_cloud_run_v2_service.kb_sync.name
   location = var.region
   role     = "roles/run.invoker"
   member   = "serviceAccount:${google_service_account.kb_sync.email}"
+}
+
+# chat-bff e ingestion: invocables por el público (allUsers). La AUTENTICACIÓN la
+# hace la app (token de sesión / login), no el IAM de Cloud Run. En FASE 2 el acceso
+# se filtra además en Cloud Armor (geo EC / IPs empresa).
+resource "google_cloud_run_v2_service_iam_member" "chat_bff_public" {
+  name     = google_cloud_run_v2_service.chat_bff.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "ingestion_public" {
+  name     = google_cloud_run_v2_service.ingestion.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "allUsers"
 }

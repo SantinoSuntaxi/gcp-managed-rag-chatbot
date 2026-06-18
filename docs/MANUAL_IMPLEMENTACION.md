@@ -67,7 +67,13 @@ cp terraform.tfvars.example terraform.tfvars
 
 ---
 
-## 4. Desplegar la infraestructura
+## 4. Desplegar la infraestructura — EN 2 FASES
+
+El despliegue está pensado en **dos fases** con la variable `deploy_edge`:
+
+### FASE 1 — Sin LB ni Cloud Armor (probar)
+
+Con `deploy_edge = false` (el default) en tu `terraform.tfvars`:
 
 ```bash
 terraform init       # descarga los providers
@@ -76,10 +82,30 @@ terraform plan       # MUESTRA qué va a crear (revísalo)
 terraform apply      # crea todo (te pide confirmación)
 ```
 
-Esto crea: APIs, bucket, Firestore, Artifact Registry, BigQuery, Secret Manager,
-Data Store + App de Chat (Vertex AI Search), las 3 SAs con permisos mínimos, los 3
-servicios de Cloud Run (con imagen placeholder), Eventarc, WIF para GitHub, y el
-Load Balancer + Cloud Armor (si pusiste dominios).
+Crea: APIs, bucket, Firestore, Artifact Registry, BigQuery, Secret Manager,
+Data Store + App de Chat, las 3 SAs, los 3 Cloud Run **públicos vía `*.run.app`**,
+Eventarc y WIF. **SIN** Load Balancer ni Cloud Armor. Ideal para probar y ver la
+facturación. Sigue con los pasos 5-7 y prueba con las URLs `*.run.app`
+(`terraform output`).
+
+### FASE 2 — Activar el borde (seguridad)
+
+Cuando ya probaste y tienes los dominios, edita `terraform.tfvars`:
+```hcl
+deploy_edge    = true
+chat_domain    = "chat.telco.com.ec"
+ingesta_domain = "ingesta.telco.com.ec"
+company_public_ips = ["TU.IP.REAL/32"]
+```
+Y aplica de nuevo:
+```bash
+terraform plan    # verás que AÑADE el LB + Cloud Armor y CIERRA el ingress
+terraform apply
+```
+
+Esto crea el Load Balancer + Cloud Armor (geo EC para el chat, IPs empresa para la
+ingesta) y cambia el ingress de Cloud Run a "solo vía LB". Apunta tu DNS a la IP del
+LB (`terraform output lb_ip`). **El mismo Terraform, solo cambia una variable.**
 
 > Al terminar, `terraform output` te da: el ID del Data Store, el agente Dialogflow,
 > las URLs, la IP del LB y los datos para el CI.

@@ -32,6 +32,14 @@ variable "admin_email" {
   description = "Correo del admin inicial sembrado en la app de ingesta."
 }
 
+# --- Despliegue en 2 fases ---
+# false (FASE 1): sin LB ni Cloud Armor. Servicios públicos vía *.run.app para probar.
+# true  (FASE 2): LB + Cloud Armor (geo EC + IP empresa) + ingress cerrado. Requiere dominios.
+variable "deploy_edge" {
+  type    = bool
+  default = false
+}
+
 # --- Seguridad de borde ---
 variable "company_public_ips" {
   type        = list(string)

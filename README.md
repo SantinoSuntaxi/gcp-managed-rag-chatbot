@@ -24,6 +24,10 @@ personal del cliente mantiene el contenido desde una **app de ingesta (TipTap)**
 - **Convenciones (Claude):** [CLAUDE.md](CLAUDE.md)
 - **Cómo trabajar con Claude/modelos sin quemar tokens:** [docs/CLAUDE_WORKFLOW.md](docs/CLAUDE_WORKFLOW.md)
 - **Seguridad:** [docs/SECURITY.md](docs/SECURITY.md) · **Testing:** [docs/TESTING.md](docs/TESTING.md)
+- **Costos GCP (estimado + análisis):** [docs/COSTOS.md](docs/COSTOS.md)
+- **Cómo funciona el pipeline:** [docs/PIPELINE_COMO_FUNCIONA.md](docs/PIPELINE_COMO_FUNCIONA.md)
+- **Setup GCP:** [docs/GCP_SETUP.md](docs/GCP_SETUP.md) · **Comandos GCP:** [docs/COMANDOS_GCP.md](docs/COMANDOS_GCP.md)
+- **Estado actual / retomar:** [docs/ESTADO_ACTUAL.md](docs/ESTADO_ACTUAL.md)
 - **Lecciones aprendidas:** [docs/LECCIONES_APRENDIDAS.md](docs/LECCIONES_APRENDIDAS.md)
 
 ## Desarrollo local (Mac mini)

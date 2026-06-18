@@ -151,6 +151,19 @@ Cloud Run falla con *"container failed to start and listen on PORT"*. El síntom
 `ENV HOSTNAME=0.0.0.0`. Verificar el arranque con un `docker run` + `curl` que devuelva 200/307.
 **Fase/Tarea:** Despliegue Fase 1.
 
+## 2026-06-18 — `terraform destroy` NO borra la BD de Firestore por defecto (la abandona)
+**Contexto:** Migración de región (`southamerica-west1` → `us-east1`). Tras un `terraform destroy`,
+el state quedó vacío pero la Firestore `(default)` seguía viva en GCP.
+**Qué pasó:** `google_firestore_database`, por seguridad, **no borra la base real** en el destroy si
+no tiene `deletion_policy = "DELETE"`: la quita del state pero la deja en GCP (las BDs suelen tener
+datos críticos). El despliegue original no tenía esa línea → BD **huérfana** que bloquea el siguiente
+`apply` (*"(default) already exists"*), y encima en la región equivocada (location inmutable).
+**Cómo lo aplico:** Poner `deletion_policy = "DELETE"` en `google_firestore_database` desde el inicio
+si la BD es recreable. Borrar una huérfana: `gcloud firestore databases delete --database="(default)"`
+(es flag, no posicional). Y la regla grande: **un state vacío NO garantiza que GCP esté limpio** —
+verificar siempre con `gcloud` (ground truth), no solo con `terraform state list`.
+**Fase/Tarea:** Migración de región, Fase 1.
+
 <!-- Próximas entradas: control de costos en Conversational Agents, latencia GCP
      hacia Ecuador, sorpresas de Eventarc/idempotencia, tuning de grounding en CX,
      uso de modelos de Claude por tipo de tarea, etc. -->

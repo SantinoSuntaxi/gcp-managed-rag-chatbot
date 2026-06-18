@@ -13,6 +13,13 @@ resource "google_project_iam_member" "eventarc_agent" {
   member  = "serviceAccount:${google_project_service_identity.eventarc.email}"
 }
 
+# La SA que usa el trigger (kb-sync) necesita poder RECIBIR los eventos.
+resource "google_project_iam_member" "kb_sync_event_receiver" {
+  project = var.project_id
+  role    = "roles/eventarc.eventReceiver"
+  member  = "serviceAccount:${google_service_account.kb_sync.email}"
+}
+
 # Eventarc: cuando se finaliza un objeto en el bucket de conocimiento → kb-sync.
 # Da la frescura casi-real-time del RAG (ADR-0003).
 resource "google_eventarc_trigger" "gcs_to_kbsync" {
@@ -42,5 +49,6 @@ resource "google_eventarc_trigger" "gcs_to_kbsync" {
     google_project_service.apis,
     google_project_iam_member.gcs_pubsub_publisher,
     google_project_iam_member.eventarc_agent,
+    google_project_iam_member.kb_sync_event_receiver,
   ]
 }

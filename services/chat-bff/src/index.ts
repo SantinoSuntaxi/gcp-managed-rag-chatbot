@@ -14,6 +14,12 @@ import { makeAgentClient } from "./dialogflow.js";
 const agent = makeAgentClient();
 const app = new Hono();
 
+// Endurecimiento: evita que el navegador interprete respuestas con un tipo distinto.
+app.use("*", async (c, next) => {
+  await next();
+  c.header("X-Content-Type-Options", "nosniff");
+});
+
 // CORS: el navegador bloquea el fetch del widget (otro origen) sin estas cabeceras.
 // Solo se permiten los orígenes de WIDGET_ALLOWED_ORIGINS (la web del cliente).
 app.use(
@@ -36,13 +42,20 @@ function originAllowed(origin: string | null): origin is string {
 app.get("/healthz", (c) => c.json({ ok: true, mode: config.APP_MODE }));
 
 // Emite una sesión de corta vida ligada al origen. El widget la llama al abrir.
-app.post("/session", (c) => {
+// Rate-limit por IP para evitar una "fábrica de sesiones" (cada sesión da N preguntas).
+app.post("/session", async (c) => {
   const origin = c.req.header("origin") ?? null;
   if (!originAllowed(origin)) return c.json({ error: "origin_not_allowed" }, 403);
+
+  const ip = clientIp(c.req.raw.headers);
+  const rl = await checkRateLimit(db, `sess:ip:${ip}`, config.SESSION_CREATE_PER_IP_PER_MIN, now());
+  if (!rl.allowed) return c.json({ error: "rate_limited" }, 429);
+
   return c.json({ token: issueSession(origin, now()), ttl: config.SESSION_TTL_SECONDS });
 });
 
-const chatBody = z.object({ message: z.string(), token: z.string() });
+// Mensaje acotado: rechaza payloads gigantes antes de procesarlos (defensa DoS).
+const chatBody = z.object({ message: z.string().min(1).max(4000), token: z.string().max(2000) });
 
 // Turno de chat: pasa por TODAS las defensas antes de tocar el agente (que cobra).
 app.post("/chat", async (c) => {

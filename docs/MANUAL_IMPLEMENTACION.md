@@ -6,6 +6,41 @@
 
 ---
 
+## Visión general — Despliegue en 2 fases
+
+El despliegue se hace en **dos fases**, controladas por la variable `deploy_edge`.
+Primero pruebas sin seguridad de borde; cuando funciona, activas el borde.
+
+```
+┌─ FASE 1: deploy_edge = false ──────────────────────────┐
+│  ✅ Todo (Cloud Run, Firestore, Data Store, agente...) │
+│  ✅ Servicios PÚBLICOS vía *.run.app  → para probar    │
+│  ❌ Sin Load Balancer, sin Cloud Armor                 │
+│  💰 Pruebas el flujo completo y ves la facturación     │
+└────────────────────────────────────────────────────────┘
+                         ↓ (cuando ya probaste y tienes dominios)
+┌─ FASE 2: deploy_edge = true + dominios ────────────────┐
+│  ✅ Añade Load Balancer + Cloud Armor (geo EC / IP)    │
+│  ✅ Cierra el ingress (servicios solo accesibles vía LB)│
+│  🔒 Producción segura                                  │
+└────────────────────────────────────────────────────────┘
+```
+
+**Es el MISMO Terraform** — solo cambias una variable y re-aplicas. No se recrea
+nada: la Fase 2 solo agrega el borde y ajusta el ingress (cambio en caliente).
+
+| | FASE 1 (probar) | FASE 2 (asegurar) |
+|---|---|---|
+| `deploy_edge` | `false` | `true` |
+| `chat_domain` / `ingesta_domain` | vacíos | tus subdominios |
+| URLs | `*.run.app` (público) | tus dominios (vía LB) |
+| Cloud Armor / LB | no | sí (geo EC + IP empresa) |
+| Para qué | probar + ver costo | producción |
+
+Detalle de cada fase en el [paso 4](#4-desplegar-la-infraestructura--en-2-fases).
+
+---
+
 ## 0. Qué datos necesito de ti (para un proyecto nuevo)
 
 Antes de desplegar, ten listos estos valores (van en `terraform.tfvars`):

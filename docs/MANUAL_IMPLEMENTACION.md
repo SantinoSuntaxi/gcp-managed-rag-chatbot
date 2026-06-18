@@ -41,6 +41,22 @@ Detalle de cada fase en el [paso 4](#4-desplegar-la-infraestructura--en-2-fases)
 
 ---
 
+## Conceptos que vas a ver (explicados simple)
+
+| Concepto | Qué es (como a un niño) |
+|---|---|
+| **Secret Manager** | La **caja fuerte** de Google. Guarda valores sensibles (llaves) cifrados; solo la app autorizada los abre. |
+| **Secreto** | Una llave/contraseña dentro de la caja fuerte. Aquí: `session-signing-key` (el chat firma sus tokens) y `auth-secret` (el panel protege el login). |
+| **Eventarc** | El **mensajero automático**: "se subió un documento al bucket → avísale a kb-sync para que lo sincronice". Como un timbre con sensor. |
+| **Quota project** | A **qué proyecto le cuento** el uso de un servicio (no es "dónde trabajo"). Como decir "apúntalo a esta cuenta" en la tienda. Terraform lo manda con `user_project_override`. |
+| **Service Account (SA)** | Una "identidad de robot". Cada servicio usa la suya con permisos mínimos, sin contraseñas. |
+| **Cloud Run** | Donde corren tus contenedores. Escala a cero (paga por uso). Cada deploy = una "revisión" nueva con cero downtime. |
+| **Artifact Registry** | El "almacén" donde subes las imágenes de tus contenedores. |
+| **Workload Identity Federation (WIF)** | Deja que GitHub despliegue **sin llaves**: GCP confía en tokens que vienen de tu repo. |
+| **Eventarc Service Agent** | Una identidad interna de Google que Eventarc usa para vigilar tu bucket. Necesita su permiso (a veces tarda en propagarse). |
+
+---
+
 ## 0. Qué datos necesito de ti (para un proyecto nuevo)
 
 Antes de desplegar, ten listos estos valores (van en `terraform.tfvars`):
@@ -147,12 +163,39 @@ LB (`terraform output lb_ip`). **El mismo Terraform, solo cambia una variable.**
 
 ---
 
-## 5. Cargar los secretos (valores, no en el state)
+## 5. Cargar los secretos (valores)
+
+### ¿Qué es un secreto y por qué este paso?
+
+Un **secreto** es un valor sensible (una llave) que la app necesita pero que nadie
+debe ver. **Secret Manager** es la **caja fuerte** de Google donde se guardan cifrados;
+solo la app autorizada los lee.
+
+Terraform crea las **cajas vacías** de los secretos (para no guardar el valor en su
+state). Tú les pones el **valor** con estos comandos:
 
 ```bash
+# session-signing-key: el "sello" con que el chat-bff firma los tokens de sesión
 echo -n "$(openssl rand -base64 32)" | gcloud secrets versions add session-signing-key --data-file=-
+
+# auth-secret: protege las sesiones de login del panel de ingesta (Auth.js)
 echo -n "$(openssl rand -base64 32)" | gcloud secrets versions add auth-secret --data-file=-
 ```
+
+| Comando (parte) | Qué hace |
+|---|---|
+| `openssl rand -base64 32` | Genera una llave aleatoria fuerte de 32 bytes |
+| `gcloud secrets versions add NOMBRE --data-file=-` | Mete ese valor en la caja fuerte `NOMBRE` |
+| `echo -n ... \| ...` | Pasa la llave sin salto de línea final (`-n`) al comando |
+
+| Secreto | Para qué sirve |
+|---|---|
+| `session-signing-key` | El chat firma con él los tokens del widget → detecta tokens falsos |
+| `auth-secret` | El panel protege con él las cookies de "estoy logueado" |
+
+> ⚠️ **Orden:** estos secretos deben tener valor **antes** de que se creen los Cloud
+> Run (que los leen). Si el primer `terraform apply` falla con *"Secret ... was not
+> found"*, es normal: corre estos 2 comandos y vuelve a hacer `terraform apply`.
 
 ---
 
@@ -241,13 +284,34 @@ terraform output ingestion_url    # el panel (solo IPs empresa)
 
 ---
 
+## Troubleshooting — errores reales del primer despliegue (y su causa)
+
+Un primer `terraform apply` de algo grande casi siempre necesita **2-3 pasadas** por
+temas de propagación. Es normal. Estos son los que vas a ver, ya resueltos en el código:
+
+| Error que ves | Qué significa | Solución |
+|---|---|---|
+| `quota project ... is not set` (al crear el Data Store) | El provider no mandaba a qué proyecto cobrarle el uso de discoveryengine | Ya resuelto: `user_project_override = true` en `versions.tf`. Asegúrate de correr `gcloud auth application-default set-quota-project TU_PROYECTO` |
+| `Secret .../versions/latest was not found` (Cloud Run) | Las cajas de secretos existen pero están **vacías** | Corre los 2 comandos del [paso 5](#5-cargar-los-secretos-valores) y vuelve a `terraform apply` |
+| `Permission denied while using the Eventarc Service Agent` | El agente de Eventarc aún no tiene sus permisos (propagación) | Ya se le da el rol explícito en `eventarc.tf`. Si igual falla, espera 2 min y `terraform apply` otra vez |
+| `Still creating... [Xm]` en `google_firestore_field` | Configurar un TTL de Firestore es lento (5-10 min) | **No canceles** (Ctrl+C). Espera, es normal |
+
+**Regla de oro:** si un recurso falla por propagación de permisos, **NO se pierde lo
+ya creado**. Solo vuelves a correr `terraform apply` y continúa desde donde quedó.
+
+```bash
+terraform apply   # re-aplica: solo crea/arregla lo que faltó, no toca lo demás
+```
+
+---
+
 ## Notas importantes
 
 - **Yo (la IA) NO toco tu consola de producción.** Todo este flujo lo ejecutas tú.
   Terraform es declarativo: describe el estado deseado y GCP lo crea.
-- Algunos recursos de Vertex AI Search en Terraform son del **provider beta** y
-  pueden requerir ajustes menores; por eso corre `terraform plan` y revísalo antes
-  de `apply`. Si un recurso da error de schema, se ajusta y se vuelve a plan.
+- **El primer apply suele necesitar 2-3 pasadas** (propagación de permisos + secretos).
+  Es normal; `terraform apply` es idempotente (re-aplicar no rompe nada).
+- Algunos recursos de Vertex AI Search en Terraform son del **provider beta**.
 - **IAP** (login en la ingesta) requiere configurar el OAuth consent screen una vez
   en consola; después se referencia en Terraform.
 - Para **multi-tenant** o un segundo cliente: copias `terraform.tfvars` con otros

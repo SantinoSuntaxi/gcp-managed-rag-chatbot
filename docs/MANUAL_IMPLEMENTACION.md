@@ -65,7 +65,7 @@ Antes de desplegar, ten listos estos valores (van en `terraform.tfvars`):
 |---|---|---|
 | **project_id** | `telco-rag-prod` | Lo creas tú (paso 1) |
 | **Billing account** | `01ABCD-...` | Tu cuenta de facturación (créditos $300) |
-| **region** | `southamerica-west1` | Cercano a Ecuador |
+| **region** | `us-east1` | Cercano a Ecuador |
 | **kb_bucket_name** | `telco-kb-prod-2026` | Inventa uno **global y único** |
 | **admin_email** | `admin@telco.com.ec` | El admin de la app de ingesta |
 | **company_public_ips** | `["200.x.x.x/24"]` | IPs públicas de la empresa (para la ingesta) |
@@ -162,7 +162,7 @@ terraform plan        (la ÚLTIMA línea es la importante)
 terraform apply       (al final, tras escribir 'yes')
   → Apply complete! Resources: 54 added, 0 changed, 0 destroyed.
   → Outputs:
-  →   artifact_registry = "southamerica-west1-docker.pkg.dev/PROYECTO/containers"
+  →   artifact_registry = "us-east1-docker.pkg.dev/PROYECTO/containers"
   →   data_store_id     = "telco-kb"
   →   chat_bff_url      = "https://chat-bff-xxxx.run.app"
   →   ...
@@ -272,7 +272,7 @@ sirvió solo para crear los servicios; a partir de aquí Terraform **ignora** la
 
 ### Opción A — Manual (la primera vez, para entender)
 ```bash
-PROJECT=my-gcp-project; REGION=southamerica-west1
+PROJECT=my-gcp-project; REGION=us-east1
 AR=$REGION-docker.pkg.dev/$PROJECT/containers
 gcloud auth configure-docker $REGION-docker.pkg.dev
 
@@ -297,7 +297,7 @@ gcloud run deploy ingestion  --image=$AR/ingestion:v1  --region=$REGION
   → ✓ Deploying new service... Done.
   → Service [chat-bff] revision [chat-bff-00002-abc] has been deployed
   →   and is serving 100 percent of traffic.
-  → Service URL: https://chat-bff-XXXXXXXX-tl.a.run.app
+  → Service URL: https://chat-bff-XXXXXXXX.us-east1.run.app
 ```
 
 > Si el deploy pregunta *"Allow unauthenticated invocations?"* responde según el servicio:
@@ -395,6 +395,60 @@ terraform output chat_bff_url     # probar el chat (vía LB si hay dominio)
 terraform output ingestion_url    # el panel (solo IPs empresa)
 # Publicar un documento en la ingesta → preguntar al chat → debe responder
 ```
+
+---
+
+## 10. Borrar todo o cambiar de región (`terraform destroy`)
+
+`terraform destroy` borra **todo lo que Terraform creó**, leyéndolo de su *state* (la
+lista de lo desplegado). Útil para empezar de cero o **cambiar de región** (la location
+de Firestore y los recursos regionales son inmutables → hay que recrearlos).
+
+```bash
+cd infra/terraform
+terraform destroy      # te muestra TODO lo que borrará; escribe: yes
+```
+
+**Qué debe salir:**
+```text
+  # google_cloud_run_v2_service.chat_bff will be destroyed
+  # google_firestore_database.main will be destroyed
+  ... (≈54 recursos)
+Plan: 0 to add, 0 to change, 54 to destroy.
+  Enter a value: yes
+  ...
+Destroy complete! Resources: 54 destroyed.
+```
+
+> ✅ **Verifica antes de escribir `yes`:** el plan debe listar los recursos en la
+> región **vieja** (la que está desplegada). `terraform destroy` borra por el *state*
+> (los IDs reales guardados), así que aunque ya cambiaras la región en `terraform.tfvars`,
+> borra correctamente lo de la región anterior. Si vieras que intenta **crear** algo, paráralo.
+
+**Para cambiar de región (ej. `southamerica-west1` → `us-east1`):**
+```bash
+# 1. Borrar lo desplegado (en la región vieja)
+cd infra/terraform && terraform destroy        # yes
+
+# 2. La región ya está en us-east1 en terraform.tfvars (variable `region`)
+#    y google_firestore_database tiene deletion_policy=DELETE (permite recrearla).
+
+# 3. Recrear todo en la región nueva
+terraform apply                                 # yes
+
+# 4. Re-cargar los 2 secretos (paso 5) — se borran con el destroy
+echo -n "$(openssl rand -base64 32)" | gcloud secrets versions add session-signing-key --data-file=-
+echo -n "$(openssl rand -base64 32)" | gcloud secrets versions add auth-secret --data-file=-
+
+# 5. Si el apply falla por "Secret ... not found", vuelve a: terraform apply
+```
+
+> 💡 Como Firestore es de location inmutable, su recurso trae `deletion_policy = "DELETE"`
+> para que el `destroy` pueda borrar la BD `(default)` y el siguiente `apply` la recree
+> en la región nueva. Sin eso, el apply chocaría con *"(default) ya existe"*.
+
+> ⚠️ El `destroy` borra **el bucket de conocimiento** (vacío ahora). Si ya hubiera
+> documentos publicados, **descárgalos antes** (`gcloud storage cp -r gs://BUCKET ./backup`).
 
 ---
 

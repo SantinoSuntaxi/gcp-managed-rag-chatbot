@@ -5,33 +5,35 @@
 
 ---
 
-## 🚀 HITO: infraestructura desplegada en GCP (proyecto nuevo `my-gcp-project`)
+## 🚀 ESTADO: infra desplegada en `my-gcp-project` — MIGRANDO de región
 
-Todo el Terraform (`infra/terraform/`) se aplicó con éxito en el proyecto **nuevo**
-`my-gcp-project` — **Fase 1** (sin Load Balancer ni Cloud Armor todavía).
-`Apply complete! Resources: 2 added, 3 changed, 0 destroyed.`
+El Terraform se aplicó con éxito (`Apply complete!`) en el proyecto **nuevo**
+`my-gcp-project`, **Fase 1**, pero en la región **`southamerica-west1`**.
+**Decisión (2026-06-18): migrar a `us-east1`** — co-ubicar el cómputo con el backend de
+IA (`us`/`global`), que domina la latencia del RAG+LLM. Como la location de Firestore es
+**inmutable**, hay que **destruir y recrear** los recursos regionales. No hay datos que
+perder: 0 documentos, sin admin sembrado, imágenes placeholder.
 
 | Recurso | Valor |
 |---|---|
 | Proyecto GCP (PROD) | `my-gcp-project` |
-| Región | `southamerica-west1` |
-| chat-bff URL | `https://chat-bff-XXXXXXXX-tl.a.run.app` |
-| ingestion URL | `https://ingestion-XXXXXXXX-tl.a.run.app` |
-| Agente Dialogflow | `9e7ab660-92e7-4fed-b6ba-6807ea48216e` |
-| Data Store | `telco-kb` |
-| Artifact Registry | `southamerica-west1-docker.pkg.dev/my-gcp-project/containers` |
+| Región actual → destino | `southamerica-west1` → **`us-east1`** |
+| Agente Dialogflow | se recrea en el apply (ID nuevo) |
+| Data Store | `telco-kb` (location `global`, **no** cambia) |
+| Artifact Registry | `us-east1-docker.pkg.dev/my-gcp-project/containers` |
 | Bucket KB | `my-gcp-project-kb` |
 
-**⚠️ Falta para que responda (siguiente sesión):**
-1. Los 3 Cloud Run corren la **imagen placeholder** (`hello`). Hay que construir y subir
-   las imágenes reales → **paso 6 de [MANUAL_IMPLEMENTACION.md](MANUAL_IMPLEMENTACION.md)**.
-2. **Sembrar el admin** en la Firestore real (prod NO auto-siembra) → **paso 6.1** del manual.
-3. Ajustar `widget_allowed_origins` (hoy es `https://example.com` placeholder) al origen real
-   y `terraform apply` cuando se pruebe el widget.
-4. Publicar un documento → preguntar al chat → verificar respuesta end-to-end.
+> Las URLs `*.run.app` cambian al redesplegar en us-east1; las da `terraform output`.
 
-> El `Dockerfile` de la ingesta se cambió de **pnpm a npm** (el `standalone` de Next rompe
-> con los symlinks de pnpm). Ver [LECCIONES_APRENDIDAS.md](LECCIONES_APRENDIDAS.md) (2026-06-18).
+**Pasos de la migración (en orden):**
+1. `cd infra/terraform && terraform destroy` — borra lo de `southamerica-west1`.
+2. `terraform apply` — recrea todo en `us-east1`; re-cargar los 2 secretos (paso 5 del manual).
+3. Build + push + deploy de las 3 imágenes (paso 6) + sembrar admin (paso 6.1).
+4. Publicar un documento → preguntar al chat → verificar end-to-end.
+
+> El `Dockerfile` de la ingesta usa **npm** (no pnpm) por el `standalone` de Next y fija
+> `HOSTNAME=0.0.0.0`. Las 3 imágenes están validadas en local (build + arranque). Ver
+> [LECCIONES_APRENDIDAS.md](LECCIONES_APRENDIDAS.md) (2026-06-18).
 
 ---
 
@@ -137,7 +139,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3002/   # ingesta → 
 ### 1. Subir las imágenes reales (que el bot responda en prod) ← AQUÍ ESTAMOS
 Paso 6 de [MANUAL_IMPLEMENTACION.md](MANUAL_IMPLEMENTACION.md):
 ```bash
-PROJECT=my-gcp-project; REGION=southamerica-west1
+PROJECT=my-gcp-project; REGION=us-east1
 AR=$REGION-docker.pkg.dev/$PROJECT/containers
 gcloud auth configure-docker $REGION-docker.pkg.dev
 docker build --platform=linux/amd64 -t $AR/chat-bff:v1  services/chat-bff  && docker push $AR/chat-bff:v1

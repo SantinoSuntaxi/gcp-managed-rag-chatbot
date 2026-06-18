@@ -24,7 +24,7 @@
 Sin esto, la URL `*.run.app` queda abierta y los atacantes **saltan Cloud Armor**.
 
 ```bash
-gcloud run services update chat-bff --region=southamerica-west1 \
+gcloud run services update chat-bff --region=us-east1 \
   --ingress=internal-and-cloud-load-balancing
 ```
 
@@ -44,7 +44,7 @@ echo -n "$(openssl rand -base64 32)" | gcloud secrets create auth-secret --data-
 ### 3. `WIDGET_ALLOWED_ORIGINS` = dominio real de la telco
 
 ```bash
-gcloud run services update chat-bff --region=southamerica-west1 \
+gcloud run services update chat-bff --region=us-east1 \
   --set-env-vars="WIDGET_ALLOWED_ORIGINS=https://www.telco.com.ec"
 ```
 
@@ -55,7 +55,7 @@ gcloud run services update chat-bff --region=southamerica-west1 \
 ### chat-bff (público): geo Ecuador + anti-DDoS
 
 ```bash
-PROJECT=my-gcp-project-dev; REGION=southamerica-west1
+PROJECT=my-gcp-project-dev; REGION=us-east1
 
 gcloud compute addresses create chat-ip --global
 gcloud compute network-endpoint-groups create chat-neg --region=$REGION \

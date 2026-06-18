@@ -10,7 +10,7 @@ variable "project_id" {
 
 variable "region" {
   type        = string
-  default     = "southamerica-west1" # cercano a Ecuador (Santiago)
+  default     = "us-east1" # co-ubicado con el backend de IA (Vertex/Agents en us/global)
   description = "Región de Cloud Run y recursos regionales."
 }
 

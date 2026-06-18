@@ -56,4 +56,4 @@ jobs:
   #         workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
   #         service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
   #     - uses: google-github-actions/deploy-cloudrun@v2
-  #       with: { service: chat-bff, source: services/chat-bff, region: southamerica-west1 }
+  #       with: { service: chat-bff, source: services/chat-bff, region: us-east1 }

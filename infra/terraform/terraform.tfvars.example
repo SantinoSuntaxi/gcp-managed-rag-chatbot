@@ -2,7 +2,7 @@
 # terraform.tfvars NO se commitea (.gitignore).
 
 project_id     = "telco-rag-prod"            # ID de tu nuevo proyecto GCP
-region         = "southamerica-west1"        # cercano a Ecuador
+region         = "us-east1"        # co-ubicado con el backend de IA (us/global)
 kb_bucket_name = "telco-rag-kb-prod-UNICO"   # nombre global único del bucket
 
 admin_email = "admin@telco.com.ec"           # admin inicial de la app de ingesta

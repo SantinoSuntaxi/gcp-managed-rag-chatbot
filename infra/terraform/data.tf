@@ -17,10 +17,14 @@ resource "google_storage_bucket" "kb" {
 }
 
 # --- Firestore (usuarios, auditoría, contadores rate-limit/budget) ---
+# La location es INMUTABLE: cambiar de región obliga a destruir y recrear la BD.
+# deletion_policy=DELETE permite que `terraform destroy` la borre (si no, quedaría
+# abandonada y el siguiente apply chocaría con "(default) ya existe").
 resource "google_firestore_database" "main" {
-  name        = "(default)"
-  location_id = var.region
-  type        = "FIRESTORE_NATIVE"
+  name            = "(default)"
+  location_id     = var.region
+  type            = "FIRESTORE_NATIVE"
+  deletion_policy = "DELETE"
 
   depends_on = [google_project_service.apis]
 }

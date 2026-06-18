@@ -177,8 +177,9 @@ lo demás falle, el costo del día está acotado.
 
 - **Vertex AI Search / Conversational Agents**: `global` o multi-región `us`/`eu`
   (no hay región Sudamérica para estos servicios al momento de escribir; validar).
-- **Cloud Run**: desplegar el BFF en `southamerica-west1` (Santiago) o
-  `southamerica-east1` (São Paulo) para minimizar RTT hacia Ecuador.
+- **Cloud Run**: desplegar el BFF en `us-east1` para co-ubicarlo con el backend de
+  IA (Vertex/Agents en `us`/`global`), que domina la latencia del RAG+LLM. Alternativa
+  más cercana a Ecuador: `southamerica-east1` (São Paulo) o `southamerica-west1` (Santiago).
 - **Servir "solo en Ecuador"** es control de *acceso* (Cloud Armor geo), no de
   región física. El widget estático se sirve por **Cloud CDN** para baja latencia.
 

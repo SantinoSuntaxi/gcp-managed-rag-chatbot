@@ -1,7 +1,44 @@
 # Estado actual del proyecto — Punto de retomada
 
-> Nota de handoff para continuar el trabajo. Última sesión: 2026-06-04.
-> Próxima sesión: **afinar el playbook del agente + Fase 4 (despliegue Cloud Run)**.
+> Nota de handoff para continuar el trabajo. Última sesión: 2026-06-18.
+> Próxima sesión: **subir las imágenes reales a Cloud Run + sembrar admin + probar el pipeline en prod**.
+
+---
+
+## 🚀 HITO: infraestructura desplegada en GCP (proyecto nuevo `my-gcp-project`)
+
+Todo el Terraform (`infra/terraform/`) se aplicó con éxito en el proyecto **nuevo**
+`my-gcp-project` — **Fase 1** (sin Load Balancer ni Cloud Armor todavía).
+`Apply complete! Resources: 2 added, 3 changed, 0 destroyed.`
+
+| Recurso | Valor |
+|---|---|
+| Proyecto GCP (PROD) | `my-gcp-project` |
+| Región | `southamerica-west1` |
+| chat-bff URL | `https://chat-bff-XXXXXXXX-tl.a.run.app` |
+| ingestion URL | `https://ingestion-XXXXXXXX-tl.a.run.app` |
+| Agente Dialogflow | `9e7ab660-92e7-4fed-b6ba-6807ea48216e` |
+| Data Store | `telco-kb` |
+| Artifact Registry | `southamerica-west1-docker.pkg.dev/my-gcp-project/containers` |
+| Bucket KB | `my-gcp-project-kb` |
+
+**⚠️ Falta para que responda (siguiente sesión):**
+1. Los 3 Cloud Run corren la **imagen placeholder** (`hello`). Hay que construir y subir
+   las imágenes reales → **paso 6 de [MANUAL_IMPLEMENTACION.md](MANUAL_IMPLEMENTACION.md)**.
+2. **Sembrar el admin** en la Firestore real (prod NO auto-siembra) → **paso 6.1** del manual.
+3. Ajustar `widget_allowed_origins` (hoy es `https://example.com` placeholder) al origen real
+   y `terraform apply` cuando se pruebe el widget.
+4. Publicar un documento → preguntar al chat → verificar respuesta end-to-end.
+
+> El `Dockerfile` de la ingesta se cambió de **pnpm a npm** (el `standalone` de Next rompe
+> con los symlinks de pnpm). Ver [LECCIONES_APRENDIDAS.md](LECCIONES_APRENDIDAS.md) (2026-06-18).
+
+---
+
+## 🧪 Lo de abajo es el entorno LOCAL/DEMO (proyecto viejo `my-gcp-project-dev`)
+
+> Sigue siendo válido para desarrollo local en Docker. El proyecto **de producción**
+> es el de arriba (`my-gcp-project`). No confundir los dos.
 
 ---
 
@@ -95,27 +132,41 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3002/   # ingesta → 
 
 ---
 
-## 📋 Próximos pasos (en orden) — ver ROADMAP.md
+## 📋 Próximos pasos (en orden) — para `my-gcp-project` (PROD)
 
-### Opción A — terminar que el chatbot RESPONDA (Fase 3)
-Lo más satisfactorio: ver el chat funcionando.
-- **T-302**: implementar `DialogflowCxClient` real en `services/chat-bff/src/dialogflow.ts`
-  (hoy es mock que lanza error). Necesita: crear el agente Dialogflow CX + conectar
-  el Data Store + dar rol `dialogflow.client` al SA.
-- **T-304**: conectar el widget al BFF y probar en una página de prueba.
+### 1. Subir las imágenes reales (que el bot responda en prod) ← AQUÍ ESTAMOS
+Paso 6 de [MANUAL_IMPLEMENTACION.md](MANUAL_IMPLEMENTACION.md):
+```bash
+PROJECT=my-gcp-project; REGION=southamerica-west1
+AR=$REGION-docker.pkg.dev/$PROJECT/containers
+gcloud auth configure-docker $REGION-docker.pkg.dev
+docker build --platform=linux/amd64 -t $AR/chat-bff:v1  services/chat-bff  && docker push $AR/chat-bff:v1
+docker build --platform=linux/amd64 -t $AR/kb-sync:v1   services/kb-sync   && docker push $AR/kb-sync:v1
+docker build --platform=linux/amd64 -t $AR/ingestion:v1 apps/ingestion     && docker push $AR/ingestion:v1
+gcloud run deploy chat-bff  --image=$AR/chat-bff:v1  --region=$REGION
+gcloud run deploy kb-sync   --image=$AR/kb-sync:v1   --region=$REGION
+gcloud run deploy ingestion --image=$AR/ingestion:v1 --region=$REGION
+```
 
-### Opción B — contenedores / despliegue (Fase 4) ← lo que mencionaste
-Llevar todo a la nube.
-- **T-401**: desplegar `chat-bff` a **Cloud Run** + Memorystore Redis (tier Standard HA).
-- **T-402**: Global HTTPS LB + **Cloud Armor** (geo EC + WAF + rate-based ban DDoS).
-- **T-403**: **Cloud CDN** para servir `widget.js`.
-- **T-404**: Cloud Armor + IAP para la app de ingesta (solo IPs de la empresa).
-- **T-405**: budget alerts de GCP.
+### 2. Sembrar el admin en la Firestore real (paso 6.1 del manual)
+```bash
+cd apps/ingestion
+GOOGLE_CLOUD_PROJECT=my-gcp-project ADMIN_EMAIL=admin@example.com \
+  ADMIN_PASSWORD='ClaveFuerte!' npx tsx scripts/seed.ts
+cd ../..
+```
 
-> **Recomendación:** hacer **Fase 3 primero** (que el chatbot responda en local) y
-> luego Fase 4 (desplegarlo). Desplegar algo que aún no responde es desplegar a ciegas.
-> Pero si prefieres armar la infra de contenedores primero, también es válido —
-> tú decides mañana.
+### 3. Verificar end-to-end
+Entrar al panel (ingestion URL) → publicar un documento → preguntar al chat → debe responder.
+
+### 4. Afinar el playbook del agente (consola, una vez)
+Que responda **solo** desde el Data Store y no exponga su razonamiento.
+Ver [FASE3_CONEXION_AGENTE.md](FASE3_CONEXION_AGENTE.md).
+
+### 5. (Fase 2) Activar el borde de seguridad
+Cuando ya responda: `deploy_edge=true` + dominios en `terraform.tfvars` → `terraform apply`
+crea el Global HTTPS LB + Cloud Armor (geo EC, rate-based ban, allowlist de IPs de la empresa)
+y cierra las URLs `*.run.app` (pasan a internas). Ver [FASE4_SEGURIDAD_DESPLIEGUE.md](FASE4_SEGURIDAD_DESPLIEGUE.md).
 
 ---
 

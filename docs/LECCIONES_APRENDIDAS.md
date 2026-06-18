@@ -108,6 +108,28 @@ ese agente con `detectIntent`.
 Engine y leer `chatEngineMetadata.dialogflowAgent`, no listar agentes directamente.
 **Fase/Tarea:** T-301.
 
+## 2026-06-18 — pnpm rompe el `standalone` de Next.js (distinto del bind-mount)
+**Contexto:** Dockerfile de producción de la ingesta (build limpio, sin bind mount) para Cloud Run.
+**Qué pasó:** Aun sin bind mount, `next build` en modo `output: "standalone"` rastrea las
+dependencias siguiendo `node_modules` y **copia solo lo que encuentra** a `.next/standalone`.
+Con pnpm (symlinks a `.pnpm/`), el rastreo se queda corto y el contenedor arranca pero muere
+en runtime con `Cannot find module`. Es un fallo **distinto** al de los symlinks rotos del
+bind-mount (2026-06-03): aquí el `install` y el `build` terminan OK; falla al ejecutar.
+**Cómo lo aplico:** Para cualquier imagen Next.js `standalone`, usar **`npm install` en el
+Dockerfile** (node_modules plano → standalone completo). Reservar pnpm para servicios sin
+standalone (chat-bff, kb-sync). Además, si el proyecto no tiene `public/`, hacer `mkdir -p public`
+antes del `COPY` del runtime, o el build falla con `"/app/public": not found`.
+**Fase/Tarea:** Despliegue Fase 1 (imágenes reales a Cloud Run).
+
+## 2026-06-18 — El contenedor de prod no siembra el admin; hay que hacerlo a mano
+**Contexto:** En local, la ingesta corre `seed.ts` al arrancar y crea el admin. En Cloud Run no.
+**Qué pasó:** La imagen de producción solo ejecuta `node server.js` (no el seed). Tras desplegar,
+el panel no dejaba entrar porque la colección `users` de la Firestore real estaba vacía.
+**Cómo lo aplico:** Tras desplegar la ingesta, crear el admin una vez apuntando a la Firestore
+real: `GOOGLE_CLOUD_PROJECT=<proj> ADMIN_EMAIL=… ADMIN_PASSWORD=… npx tsx scripts/seed.ts`
+(requiere `gcloud auth application-default login`). El script es idempotente.
+**Fase/Tarea:** Despliegue Fase 1.
+
 <!-- Próximas entradas: control de costos en Conversational Agents, latencia GCP
      hacia Ecuador, sorpresas de Eventarc/idempotencia, tuning de grounding en CX,
      uso de modelos de Claude por tipo de tarea, etc. -->

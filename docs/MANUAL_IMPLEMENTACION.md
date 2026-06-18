@@ -255,11 +255,24 @@ NAME  STATE    CREATED              DESTROYED
 
 ## 6. Construir y subir las imágenes de los contenedores
 
-Las imágenes reales reemplazan al placeholder. **Procedimiento recomendado:**
+Tras `terraform apply` los 3 Cloud Run corren una **imagen placeholder** (`hello` de
+Google). Este paso construye tus imágenes reales y las despliega encima. El placeholder
+sirvió solo para crear los servicios; a partir de aquí Terraform **ignora** la imagen
+(`lifecycle.ignore_changes`), así que actualizar la imagen no pelea con el `apply`.
+
+> ℹ️ **Por qué `--platform=linux/amd64`:** tu Mac (Apple Silicon) construye imágenes
+> `arm64` por defecto, pero Cloud Run corre `amd64`. Sin esa bandera, el contenedor
+> arranca y muere con `exec format error`.
+
+> ℹ️ **El Dockerfile de la ingesta usa `npm`, no `pnpm`.** Next.js en modo `standalone`
+> rastrea las dependencias siguiendo el árbol de `node_modules`; los **symlinks de pnpm**
+> rompen ese rastreo y dejan módulos fuera → el contenedor arranca y falla con
+> `Cannot find module`. `npm` deja un `node_modules` plano y el `standalone` queda completo.
+> (Los Dockerfile de `chat-bff` y `kb-sync` sí usan pnpm: ahí no hay `standalone`.)
 
 ### Opción A — Manual (la primera vez, para entender)
 ```bash
-PROJECT=telco-rag-prod; REGION=southamerica-west1
+PROJECT=my-gcp-project; REGION=southamerica-west1
 AR=$REGION-docker.pkg.dev/$PROJECT/containers
 gcloud auth configure-docker $REGION-docker.pkg.dev
 
@@ -268,7 +281,7 @@ docker build --platform=linux/amd64 -t $AR/chat-bff:v1   services/chat-bff   && 
 docker build --platform=linux/amd64 -t $AR/kb-sync:v1    services/kb-sync    && docker push $AR/kb-sync:v1
 docker build --platform=linux/amd64 -t $AR/ingestion:v1  apps/ingestion      && docker push $AR/ingestion:v1
 
-# Desplegar cada imagen a su servicio
+# Desplegar cada imagen a su servicio (el flag mantiene la config que puso Terraform)
 gcloud run deploy chat-bff   --image=$AR/chat-bff:v1   --region=$REGION
 gcloud run deploy kb-sync    --image=$AR/kb-sync:v1    --region=$REGION
 gcloud run deploy ingestion  --image=$AR/ingestion:v1  --region=$REGION
@@ -277,17 +290,49 @@ gcloud run deploy ingestion  --image=$AR/ingestion:v1  --region=$REGION
 **Qué debe salir:**
 ```text
 # docker push
-  → latest: digest: sha256:... size: ...
+  → v1: digest: sha256:9c1f… size: 1789
 
 # gcloud run deploy
-  → Deploying container to Cloud Run service [chat-bff]...
-  → ✓ Deploying... Done.
+  → Deploying container to Cloud Run service [chat-bff] in project [my-gcp-project]...
+  → ✓ Deploying new service... Done.
   → Service [chat-bff] revision [chat-bff-00002-abc] has been deployed
   →   and is serving 100 percent of traffic.
-  → Service URL: https://chat-bff-xxxx.run.app
+  → Service URL: https://chat-bff-XXXXXXXX-tl.a.run.app
 ```
 
-> Reemplaza `PROJECT=telco-rag-prod` por tu proyecto real (ej. `my-gcp-project`).
+> Si el deploy pregunta *"Allow unauthenticated invocations?"* responde según el servicio:
+> **chat-bff/ingestion = Yes**, **kb-sync = No** (lo invoca solo Eventarc). De todas formas
+> Terraform ya dejó ese IAM puesto, así que normalmente no preguntará.
+
+### 6.1 Crear el usuario admin en producción (una vez)
+
+En local, el contenedor de la ingesta corre el `seed` solo al arrancar. **En producción
+NO** (la imagen solo levanta el servidor). Crea el admin tú, apuntando a la Firestore real
+con tus credenciales de `gcloud`:
+
+```bash
+cd apps/ingestion
+GOOGLE_CLOUD_PROJECT=my-gcp-project \
+ADMIN_EMAIL=admin@example.com \
+ADMIN_PASSWORD='PonUnaClaveFuerteAqui!' \
+npx tsx scripts/seed.ts
+cd ../..
+```
+
+**Qué debe salir:**
+```text
+[seed] admin creado: admin@example.com
+```
+Si lo corres otra vez (es idempotente): `[seed] admin ya existe: admin@example.com`.
+
+| Variable | Para qué |
+|---|---|
+| `GOOGLE_CLOUD_PROJECT` | A qué Firestore conectar (la del proyecto, **no** el emulador) |
+| `ADMIN_EMAIL` | Usuario con el que entrarás al panel |
+| `ADMIN_PASSWORD` | Su contraseña (se guarda **hasheada** con bcrypt, nunca en claro) |
+
+> Necesitas haber corrido antes `gcloud auth application-default login` para que el script
+> tenga credenciales (ADC) hacia tu Firestore.
 
 ### Opción B — CI/CD automático (recomendado para producción) → ver paso 8
 
@@ -365,6 +410,9 @@ temas de propagación. Es normal. Estos son los que vas a ver, ya resueltos en e
 | `Permission denied while using the Eventarc Service Agent` | El agente de Eventarc aún no tiene sus permisos (propagación) | Ya se le da el rol explícito en `eventarc.tf`. Si igual falla, espera 2 min y `terraform apply` otra vez |
 | `Still creating... [Xm]` en `google_firestore_field` | Configurar un TTL de Firestore es lento (5-10 min) | **No canceles** (Ctrl+C). Espera, es normal |
 | `cannot destroy service without setting deletion_protection=false` | Un Cloud Run quedó "roto" (tainted) por el fallo del secreto y hay que recrearlo, pero trae protección contra borrado | Ya resuelto: `deletion_protection = false` en `cloudrun.tf`. Carga los secretos y `terraform apply` |
+| `exec format error` (el contenedor arranca y muere) | Construiste la imagen en `arm64` (Mac) pero Cloud Run es `amd64` | Reconstruye con `docker build --platform=linux/amd64 ...` (paso 6) |
+| `Cannot find module ...` (solo la ingesta, en runtime) | El `standalone` de Next se construyó con pnpm y sus symlinks dejaron módulos fuera | Ya resuelto: el `Dockerfile` de la ingesta usa `npm`. Reconstruye la imagen |
+| `"/app/public": not found` (al construir la ingesta) | El proyecto no tiene carpeta `public/` y el `COPY` la exigía | Ya resuelto: el `Dockerfile` hace `mkdir -p public` antes del `COPY` |
 
 **Regla de oro:** si un recurso falla por propagación de permisos, **NO se pierde lo
 ya creado**. Solo vuelves a correr `terraform apply` y continúa desde donde quedó.

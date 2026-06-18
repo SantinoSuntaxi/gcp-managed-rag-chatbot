@@ -14,6 +14,15 @@ resource "google_discovery_engine_data_store" "kb" {
   solution_types    = ["SOLUTION_TYPE_CHAT"]
 
   depends_on = [google_project_service.apis]
+
+  # GCP agrega estos bloques automáticamente; ignorarlos evita que Terraform
+  # intente "recrear" el Data Store en cada apply (perdería los documentos).
+  lifecycle {
+    ignore_changes = [
+      document_processing_config,
+      advanced_site_search_config,
+    ]
+  }
 }
 
 resource "google_discovery_engine_chat_engine" "bot" {

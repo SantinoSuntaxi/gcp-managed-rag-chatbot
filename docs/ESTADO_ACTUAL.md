@@ -1,39 +1,55 @@
 # Estado actual del proyecto — Punto de retomada
 
 > Nota de handoff para continuar el trabajo. Última sesión: 2026-06-18.
-> Próxima sesión: **subir las imágenes reales a Cloud Run + sembrar admin + probar el pipeline en prod**.
+> Próxima sesión (esta noche): **terminar el `terraform apply` en us-east1 → subir las 3
+> imágenes → sembrar admin → probar el pipeline**. Detalle abajo en "▶️ Para RETOMAR".
 
 ---
 
-## 🚀 ESTADO: infra desplegada en `my-gcp-project` — MIGRANDO de región
+## 🚀 ESTADO: migrando `my-gcp-project` a `us-east1` — A MEDIO APLICAR
 
-El Terraform se aplicó con éxito (`Apply complete!`) en el proyecto **nuevo**
-`my-gcp-project`, **Fase 1**, pero en la región **`southamerica-west1`**.
-**Decisión (2026-06-18): migrar a `us-east1`** — co-ubicar el cómputo con el backend de
-IA (`us`/`global`), que domina la latencia del RAG+LLM. Como la location de Firestore es
-**inmutable**, hay que **destruir y recrear** los recursos regionales. No hay datos que
-perder: 0 documentos, sin admin sembrado, imágenes placeholder.
+**Decisión (2026-06-18):** migrar de `southamerica-west1` → **`us-east1`** (co-ubicar el
+cómputo con el backend de IA en `us`/`global`, que domina la latencia). Sin datos que perder.
 
-| Recurso | Valor |
-|---|---|
-| Proyecto GCP (PROD) | `my-gcp-project` |
-| Región actual → destino | `southamerica-west1` → **`us-east1`** |
-| Agente Dialogflow | se recrea en el apply (ID nuevo) |
-| Data Store | `telco-kb` (location `global`, **no** cambia) |
-| Artifact Registry | `us-east1-docker.pkg.dev/my-gcp-project/containers` |
-| Bucket KB | `my-gcp-project-kb` |
+**Hecho hasta ahora:**
+1. ✅ `terraform destroy` — borró lo de `southamerica-west1`.
+2. ✅ Firestore `(default)` huérfana borrada a mano (`gcloud firestore databases delete --database="(default)"`) — el destroy la abandonó por no tener `deletion_policy=DELETE` (ya corregido en `data.tf`).
+3. ⏳ `terraform apply` (us-east1): creó **casi todo** (IAM, buckets, SAs, BigQuery, secretos…) pero **3 recursos fallaron** por "recrear demasiado pronto tras borrar":
 
-> Las URLs `*.run.app` cambian al redesplegar en us-east1; las da `terraform output`.
+| Recurso | Error | Resolución |
+|---|---|---|
+| WIF pool | `already exists` (soft-delete 30 días) | ✅ Renombrado a `github-pool-2` en `cicd.tf` |
+| Firestore `(default)` | `retry in 245 seconds` (borrado asíncrono) | ⏳ Esperar unos min |
+| Data Store `telco-kb` | `is being deleted` (Discovery Engine lento) | ⏳ Esperar a que termine el borrado |
 
-**Pasos de la migración (en orden):**
-1. `cd infra/terraform && terraform destroy` — borra lo de `southamerica-west1`.
-2. `terraform apply` — recrea todo en `us-east1`; re-cargar los 2 secretos (paso 5 del manual).
-3. Build + push + deploy de las 3 imágenes (paso 6) + sembrar admin (paso 6.1).
-4. Publicar un documento → preguntar al chat → verificar end-to-end.
+> El usuario decidió **terminar el despliegue en la noche** (para entonces el borrado del
+> Data Store ya habrá terminado y el `apply` pasa limpio).
 
-> El `Dockerfile` de la ingesta usa **npm** (no pnpm) por el `standalone` de Next y fija
-> `HOSTNAME=0.0.0.0`. Las 3 imágenes están validadas en local (build + arranque). Ver
-> [LECCIONES_APRENDIDAS.md](LECCIONES_APRENDIDAS.md) (2026-06-18).
+### ▶️ Para RETOMAR (terminar el despliegue en us-east1)
+
+```bash
+cd "/path/to/gcp-chat-rag-stream-data/infra/terraform"
+
+# 1. Re-aplicar (los 3 que faltaban ya estarán listos). Es idempotente.
+terraform apply                       # yes
+
+# 2. Si dice "Secret ... not found", recarga los 2 secretos y repite el apply:
+echo -n "$(openssl rand -base64 32)" | gcloud secrets versions add session-signing-key --data-file=-
+echo -n "$(openssl rand -base64 32)" | gcloud secrets versions add auth-secret --data-file=-
+terraform apply
+
+# 3. Ver las URLs nuevas de us-east1
+terraform output
+```
+
+Luego: **build + push + deploy** de las 3 imágenes (paso 6 del manual, con `REGION=us-east1`)
+y **sembrar admin** (paso 6.1). Las 3 imágenes ya están validadas en local.
+
+> Si el Data Store `telco-kb` SIGUE `being deleted` en el re-apply, espera más y re-aplica;
+> o renómbralo a `telco-kb-2` en `search.tf` (+ `engine_id` a `telco-bot-2`) para desplegar ya.
+
+> Procedimiento completo de borrar/cambiar región: manual **sección 10**.
+> El `Dockerfile` de la ingesta usa **npm** + `HOSTNAME=0.0.0.0` (ver LECCIONES 2026-06-18).
 
 ---
 

@@ -425,6 +425,42 @@ Destroy complete! Resources: 54 destroyed.
 > (los IDs reales guardados), así que aunque ya cambiaras la región en `terraform.tfvars`,
 > borra correctamente lo de la región anterior. Si vieras que intenta **crear** algo, paráralo.
 
+### Importante: el *state* de Terraform NO es la realidad de GCP
+
+El **state** es la lista de recursos que Terraform cree que gestiona (`terraform state list`).
+Un `destroy` lo vacía, pero **eso NO garantiza que GCP quedó limpio.** Verifica siempre la
+**realidad** con `gcloud` (ground truth), no solo con el state:
+
+```bash
+terraform state list                                       # lo que Terraform gestiona
+gcloud run services list --region=TU_REGION --project=TU_PROYECTO
+gcloud firestore databases list --project=TU_PROYECTO
+gcloud storage buckets list --project=TU_PROYECTO
+```
+
+Si `terraform state list` sale **vacío** pero `gcloud` aún muestra recursos → son
+**huérfanos** (Terraform ya no los gestiona, pero siguen vivos y cobrando/estorbando).
+
+### Por qué un `destroy` puede dejar VIVA la Firestore
+
+`google_firestore_database` tiene una **protección**: por defecto **NO borra la base real**
+en un `destroy` (una BD suele tener datos críticos; borrarla por accidente sería grave).
+Solo la **saca del state** y **deja la base en GCP** — la "abandona". Para que Terraform sí
+la borre hay que ponerle `deletion_policy = "DELETE"` (ya está en `data.tf`).
+
+Si el despliegue original se hizo **antes** de tener esa línea, la BD queda **huérfana** y
+**bloquea el siguiente `apply`** con *"(default) already exists"* — y encima en la región
+vieja, porque la `location` de Firestore es **inmutable**.
+
+**Borrar una Firestore huérfana a mano** (es el flag `--database`, NO posicional):
+```bash
+gcloud firestore databases delete --database="(default)" --project=TU_PROYECTO
+gcloud firestore databases list --project=TU_PROYECTO        # debe quedar en 0
+```
+
+> Con `deletion_policy = "DELETE"` ya puesto, los **próximos** `destroy` sí borran la BD
+> solos. Esto solo afecta a despliegues hechos antes del fix.
+
 **Para cambiar de región (ej. `southamerica-west1` → `us-east1`):**
 ```bash
 # 1. Borrar lo desplegado (en la región vieja)

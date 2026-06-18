@@ -3,8 +3,10 @@
 # GitHub presenta su token OIDC y GCP lo intercambia por permisos temporales.
 # =============================================================================
 
+# Nota: si destruyes y recreas, GCP retiene el pool borrado ~30 días y el ID queda
+# reservado ("already exists"). Por eso el sufijo -2 (el viejo se purga solo).
 resource "google_iam_workload_identity_pool" "github" {
-  workload_identity_pool_id = "github-pool"
+  workload_identity_pool_id = "github-pool-2"
   display_name              = "GitHub Actions"
   depends_on                = [google_project_service.apis]
 }

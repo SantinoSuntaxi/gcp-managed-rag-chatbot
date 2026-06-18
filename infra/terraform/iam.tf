@@ -58,7 +58,10 @@ resource "google_storage_bucket_iam_member" "ingestion_bucket" {
 }
 
 # Eventarc (GCS -> kb-sync) necesita que la SA de GCS pueda publicar a Pub/Sub.
-data "google_storage_project_service_account" "gcs" {}
+# depends_on difiere la lectura hasta que la API de storage esté habilitada.
+data "google_storage_project_service_account" "gcs" {
+  depends_on = [google_project_service.apis]
+}
 
 resource "google_project_iam_member" "gcs_pubsub_publisher" {
   project = var.project_id

@@ -6,7 +6,8 @@ import { z } from "zod";
 const schema = z.object({
   APP_MODE: z.enum(["local", "gcp"]).default("local"),
   BFF_PORT: z.coerce.number().default(8080),
-  REDIS_URL: z.string().default("redis://localhost:6379"),
+  // Contadores (rate-limit/budget) viven en Firestore — ver ADR-0009. Sin Redis.
+  GOOGLE_CLOUD_PROJECT: z.string().default("telco-rag-dev"),
 
   WIDGET_ALLOWED_ORIGINS: z
     .string()

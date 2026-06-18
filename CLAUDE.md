@@ -23,7 +23,8 @@
   Ver ADR-0007 (auth) y ADR-0008 (Firestore).
 - **Servicios Cloud Run:** **Hono** + TypeScript (`chat-bff`, `kb-sync`).
 - **Widget:** JavaScript vanilla con **Shadow DOM** (NO React/Vue/Svelte en el widget).
-- **Sesiones/rate-limit/budget:** Redis (Memorystore en GCP, redis:7 en local).
+- **Rate-limit/budget:** contadores en **Firestore** (sin Redis/Memorystore — ADR-0009).
+  Sesiones del widget = tokens HMAC stateless (no se guardan).
 - **Object storage:** GCS (prod) / fake-gcs-server (local).
 - **Analítica:** BigQuery → Looker / Looker Studio.
 - **IaC:** Terraform. **CI/CD:** GitHub Actions con Workload Identity Federation.

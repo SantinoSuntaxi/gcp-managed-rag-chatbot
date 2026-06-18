@@ -62,7 +62,7 @@ flowchart TB
         CX["Conversational Agents\n(Dialogflow CX) + Data Store handler"]
         VAIS["Vertex AI Search\nData Store (unstructured)"]
         GCS[("GCS bucket\nknowledge base")]
-        REDIS[("Memorystore Redis\nsesiones/rate/budget")]
+        REDIS[("Firestore\nusers · audit · rate/budget")]
         BQ[("BigQuery\nlogs + métricas")]
         SM[("Secret Manager")]
     end
@@ -111,7 +111,7 @@ flowchart TB
   DOM y CSS de la página anfitriona.
 - **chat-bff** (`services/chat-bff`, Hono + TypeScript, Cloud Run). Orquesta:
   1. Emite/valida **token de sesión** firmado (HMAC, corta vida, ligado a origen).
-  2. **Rate limiting** por sesión e IP (Redis).
+  2. **Rate limiting** por sesión e IP (Firestore — ADR-0009).
   3. **Presupuesto / kill-switch**: topes de turnos por sesión y global diario.
   4. **Prompt-guard**: heurísticas anti prompt-injection / jailbreak.
   5. Llama a **Dialogflow CX** (`streamingDetectIntent`) y hace stream (SSE) al widget.
@@ -186,7 +186,7 @@ lo demás falle, el costo del día está acotado.
 
 | Entorno | Dónde | Datos / motor |
 |---|---|---|
-| **local** (Mac mini, Docker) | `docker-compose.yml` | GCS→fake-gcs, **Firestore→emulador** (users/auditoría), Dialogflow/Vertex→mock, Redis real (rate-limit/budget). |
+| **local** (Mac mini, Docker) | `docker-compose.yml` | GCS→fake-gcs, **Firestore→emulador** (users/auditoría + rate-limit/budget), Dialogflow/Vertex→mock. Sin Redis. |
 | **dev** (GCP) | proyecto `telco-rag-dev` | Servicios GCP reales; tests de contrato nightly. |
 | **staging** (GCP) | proyecto `telco-rag-stg` | Igual a prod, datos de prueba. |
 | **prod** (GCP) | proyecto `telco-rag-prod` | Tráfico real. |
@@ -205,6 +205,7 @@ Separación de proyectos por entorno = aislamiento de IAM, presupuesto y blast r
 | [0006](docs/adr/0006-monorepo-typescript.md) | Monorepo TypeScript (pnpm) | Accepted |
 | [0007](docs/adr/0007-ingestion-auth-prisma.md) | Auth (Auth.js) en ingesta (persistencia superseded por 0008) | Accepted |
 | [0008](docs/adr/0008-firestore-en-vez-de-cloudsql.md) | Firestore en vez de Cloud SQL (costo/volumen) | Accepted |
+| [0009](docs/adr/0009-firestore-counters-sin-memorystore.md) | Firestore para contadores (sin Memorystore) | Accepted |
 
 ## 8. Pendientes por fase
 

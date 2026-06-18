@@ -9,16 +9,8 @@
 #   Ver servicios kb-sync e ingestion abajo.
 # =============================================================================
 services:
-  redis:
-    image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
-    ports: ["6380:6379"]
-    volumes: ["redis_data:/data"]
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
+  # NOTA: ya NO hay Redis. Los contadores de rate-limit/budget viven en Firestore
+  # (ADR-0009) — ahorra Memorystore ($35-100/mes) y es suficiente a este volumen.
 
   # Emulador de GCS — solo lo usa el modo local.
   # En modo híbrido la ingesta escribe al bucket real my-kb-bucket-dev.
@@ -32,12 +24,14 @@ services:
     build: ./services/chat-bff
     environment:
       APP_MODE: local
-      REDIS_URL: redis://redis:6379
       BFF_PORT: "8080"
+      # Contadores en Firestore (emulador en local). Sin Redis.
+      FIRESTORE_EMULATOR_HOST: firestore:8080
+      GOOGLE_CLOUD_PROJECT: telco-rag-dev
     env_file: [.env]
     ports: ["8080:8080"]
     depends_on:
-      redis: { condition: service_healthy }
+      firestore: { condition: service_healthy }
 
   # ── kb-sync: MODO HÍBRIDO ─────────────────────────────────────────────────
   # Lee .meta.json del bucket real, construye JSONL y lo importa a Vertex AI Search.
@@ -103,6 +97,5 @@ services:
       fake-gcs: { condition: service_started }
 
 volumes:
-  redis_data:
   ingestion_node_modules:
   ingestion_next:

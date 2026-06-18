@@ -1,16 +1,15 @@
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import Redis from "ioredis";
 import { z } from "zod";
 import { config } from "./config.js";
+import { db } from "./db.js";
 import { issueSession, verifySession } from "./session.js";
 import { checkRateLimit } from "./ratelimit.js";
 import { consumeTurn } from "./budget.js";
 import { inspectUserMessage } from "./promptGuard.js";
 import { makeAgentClient } from "./dialogflow.js";
 
-const redis = new Redis(config.REDIS_URL);
 const agent = makeAgentClient();
 const app = new Hono();
 
@@ -47,14 +46,14 @@ app.post("/chat", async (c) => {
 
   const ip = clientIp(c.req.raw.headers);
   const t = now();
-  const ipRl = await checkRateLimit(redis, `ip:${ip}`, config.RATE_LIMIT_PER_IP_PER_MIN, t);
-  const sidRl = await checkRateLimit(redis, `sid:${session.sid}`, config.RATE_LIMIT_PER_SESSION_PER_MIN, t);
+  const ipRl = await checkRateLimit(db, `ip:${ip}`, config.RATE_LIMIT_PER_IP_PER_MIN, t);
+  const sidRl = await checkRateLimit(db, `sid:${session.sid}`, config.RATE_LIMIT_PER_SESSION_PER_MIN, t);
   if (!ipRl.allowed || !sidRl.allowed) return c.json({ error: "rate_limited" }, 429);
 
   const guard = inspectUserMessage(message);
   if (!guard.ok) return c.json({ error: "rejected", reason: guard.reason }, 422);
 
-  const budget = await consumeTurn(redis, session.sid, dayKey());
+  const budget = await consumeTurn(db, session.sid, dayKey());
   if (!budget.allowed) return c.json({ error: "budget_exceeded", reason: budget.reason }, 429);
 
   // Recién aquí incurrimos en costo.

@@ -227,7 +227,7 @@ export function AdminClient({ users, audits, stats }: Props) {
               value={filter} onChange={(e) => setFilter(e.target.value)}>
               <option value="">Todos los eventos</option>
               {Object.entries(ACTION_LABEL).map(([k, v]) => (
-                <option key={k} value={k}>{v.label}</option>
+                <option key={k} value={k}>{v}</option>
               ))}
             </select>
           </div>

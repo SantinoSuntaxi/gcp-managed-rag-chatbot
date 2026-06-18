@@ -413,6 +413,8 @@ temas de propagación. Es normal. Estos son los que vas a ver, ya resueltos en e
 | `exec format error` (el contenedor arranca y muere) | Construiste la imagen en `arm64` (Mac) pero Cloud Run es `amd64` | Reconstruye con `docker build --platform=linux/amd64 ...` (paso 6) |
 | `Cannot find module ...` (solo la ingesta, en runtime) | El `standalone` de Next se construyó con pnpm y sus symlinks dejaron módulos fuera | Ya resuelto: el `Dockerfile` de la ingesta usa `npm`. Reconstruye la imagen |
 | `"/app/public": not found` (al construir la ingesta) | El proyecto no tiene carpeta `public/` y el `COPY` la exigía | Ya resuelto: el `Dockerfile` hace `mkdir -p public` antes del `COPY` |
+| `Type error: ... params` / `next build` falla (la ingesta) | En Next 15 los `params`/`searchParams` de rutas son `Promise` (async); el `next build` lo valida aunque `next dev` no | Ya resuelto: los handlers hacen `await params`. Si tocas rutas dinámicas, recuérdalo |
+| `The user-provided container failed to start and listen on PORT` (Cloud Run, ingesta) | Next standalone bindea a `$HOSTNAME` y la plataforma puede inyectar uno no-bindeable | Ya resuelto: `ENV HOSTNAME=0.0.0.0` en el `Dockerfile` |
 
 **Regla de oro:** si un recurso falla por propagación de permisos, **NO se pierde lo
 ya creado**. Solo vuelves a correr `terraform apply` y continúa desde donde quedó.

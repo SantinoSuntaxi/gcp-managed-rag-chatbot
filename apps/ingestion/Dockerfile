@@ -12,7 +12,11 @@ RUN npm run build && mkdir -p public
 FROM node:20-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
-# Cloud Run inyecta PORT; Next standalone lo respeta.
+# Next standalone bindea a $HOSTNAME; Knative/Cloud Run puede inyectar un HOSTNAME
+# no-bindeable → "container failed to listen on PORT". Fijarlo a 0.0.0.0 lo evita.
+ENV HOSTNAME=0.0.0.0
+# Cloud Run inyecta PORT (=container_port=3000); este es el default para correr local.
+ENV PORT=3000
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public

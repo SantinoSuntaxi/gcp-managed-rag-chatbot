@@ -12,12 +12,15 @@ const storage = new Storage(
 
 const bucket = process.env.KB_BUCKET ?? "telco-rag-kb-dev";
 
-export async function GET(_req: Request, { params }: { params: { path: string[] } }) {
-  const gcsPath = params.path.join("/");
+export async function GET(_req: Request, { params }: { params: Promise<{ path: string[] }> }) {
+  const { path } = await params;
+  const gcsPath = path.join("/");
   try {
-    const [data, meta] = await storage.bucket(bucket).file(gcsPath).download();
-    const contentType = (meta as Record<string, unknown>)?.contentType as string | undefined ?? "image/jpeg";
-    return new NextResponse(data, {
+    const file = storage.bucket(bucket).file(gcsPath);
+    const [data] = await file.download();
+    const [meta] = await file.getMetadata();
+    const contentType = meta.contentType ?? "image/jpeg";
+    return new NextResponse(new Uint8Array(data), {
       headers: {
         "Content-Type": contentType,
         "Cache-Control": "public, max-age=3600",

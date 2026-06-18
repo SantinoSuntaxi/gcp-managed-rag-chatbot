@@ -130,6 +130,27 @@ real: `GOOGLE_CLOUD_PROJECT=<proj> ADMIN_EMAIL=… ADMIN_PASSWORD=… npx tsx sc
 (requiere `gcloud auth application-default login`). El script es idempotente.
 **Fase/Tarea:** Despliegue Fase 1.
 
+## 2026-06-18 — El build de producción caza bugs que `next dev` esconde; validar la imagen local
+**Contexto:** Antes de subir las imágenes a Cloud Run, construimos la imagen de la ingesta en local.
+**Qué pasó:** El `docker build` (que corre `next build` con type-check completo) falló con 3 bugs que
+`next dev` nunca mostró: (1) `params` síncrono en un route handler (Next 15 los hace `Promise`),
+(2) `v.label` sobre un `string`, (3) tipos de `@google-cloud/storage` (`.download()` no trae metadata).
+Además, sin `.dockerignore` el `COPY . .` arrastraba el `node_modules` local (pnpm/arm64) sobre el de npm.
+**Cómo lo aplico:** **Construir y arrancar la imagen de producción en local ANTES de desplegar**
+(`docker build` + `docker run` + `curl`). `next dev` no type-checkea como `next build`. Tener
+`.dockerignore` (node_modules, .next, .env) en toda app Next dockerizada.
+**Fase/Tarea:** Despliegue Fase 1.
+
+## 2026-06-18 — Next standalone + Cloud Run: fijar HOSTNAME=0.0.0.0 o no escucha
+**Contexto:** El contenedor de la ingesta arrancaba pero no respondía en algunos modos de ejecución.
+**Qué aprendí:** El `server.js` del standalone bindea a `process.env.HOSTNAME`. Plataformas Knative
+(Cloud Run, GKE) pueden inyectar un `HOSTNAME` que no es una IP bindeable → el server no escucha y
+Cloud Run falla con *"container failed to start and listen on PORT"*. El síntoma local: arranca pero
+`curl` da 000 y no hay logs.
+**Cómo lo aplico:** En el `Dockerfile` de cualquier Next standalone para Cloud Run, poner
+`ENV HOSTNAME=0.0.0.0`. Verificar el arranque con un `docker run` + `curl` que devuelva 200/307.
+**Fase/Tarea:** Despliegue Fase 1.
+
 <!-- Próximas entradas: control de costos en Conversational Agents, latencia GCP
      hacia Ecuador, sorpresas de Eventarc/idempotencia, tuning de grounding en CX,
      uso de modelos de Claude por tipo de tarea, etc. -->

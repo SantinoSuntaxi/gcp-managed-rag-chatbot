@@ -1,0 +1,13 @@
+# No arrastrar artefactos locales al build: el node_modules local es de pnpm/arm64
+# y pisaría el que instala npm dentro de la imagen (build roto). El build se hace
+# limpio desde package.json.
+node_modules
+.next
+.env
+.env.*
+npm-debug.log*
+.DS_Store
+Dockerfile
+Dockerfile.dev
+.dockerignore
+.git

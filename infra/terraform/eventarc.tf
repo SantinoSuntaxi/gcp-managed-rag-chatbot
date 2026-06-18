@@ -1,3 +1,18 @@
+# El Service Agent de Eventarc necesita su rol antes de crear triggers.
+# Crearlo explícitamente evita el error de "permisos no propagados".
+resource "google_project_service_identity" "eventarc" {
+  provider   = google-beta
+  project    = var.project_id
+  service    = "eventarc.googleapis.com"
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_project_iam_member" "eventarc_agent" {
+  project = var.project_id
+  role    = "roles/eventarc.serviceAgent"
+  member  = "serviceAccount:${google_project_service_identity.eventarc.email}"
+}
+
 # Eventarc: cuando se finaliza un objeto en el bucket de conocimiento → kb-sync.
 # Da la frescura casi-real-time del RAG (ADR-0003).
 resource "google_eventarc_trigger" "gcs_to_kbsync" {
@@ -26,5 +41,6 @@ resource "google_eventarc_trigger" "gcs_to_kbsync" {
   depends_on = [
     google_project_service.apis,
     google_project_iam_member.gcs_pubsub_publisher,
+    google_project_iam_member.eventarc_agent,
   ]
 }

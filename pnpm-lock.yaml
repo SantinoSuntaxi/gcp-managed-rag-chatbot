@@ -105,6 +105,9 @@ importers:
 
   services/chat-bff:
     dependencies:
+      '@google-cloud/dialogflow-cx':
+        specifier: ^4.7.0
+        version: 4.10.0
       '@google-cloud/firestore':
         specifier: ^7.10.0
         version: 7.11.6
@@ -654,6 +657,10 @@ packages:
 
   '@firebase/util@1.10.0':
     resolution: {integrity: sha512-xKtx4A668icQqoANRxyDLBLz51TAbDP9KRfpbKGxiCAW346d0BeJe5vN6/hKxxmWwnZ0mautyv39JxviwwQMOQ==}
+
+  '@google-cloud/dialogflow-cx@4.10.0':
+    resolution: {integrity: sha512-kA6nf/9ViMzw5sP9Dk6pO31VxixyO0HiqTWkP2uefUUz6XSVd+ad7jUzNjNiQVncowfNuIASf3NKQSlzep/LiA==}
+    engines: {node: '>=14.0.0'}
 
   '@google-cloud/discoveryengine@1.14.0':
     resolution: {integrity: sha512-mwx/+Q3LpmyQbnIxhKNP3i8jgGyLm7NeyXJP11XwdbXOqvsOGrjsb6SOkNL2NzWVZFGtqP9K6jWz/9a0L1ZWYA==}
@@ -2515,6 +2522,13 @@ snapshots:
   '@firebase/util@1.10.0':
     dependencies:
       tslib: 2.8.1
+
+  '@google-cloud/dialogflow-cx@4.10.0':
+    dependencies:
+      google-gax: 4.6.1
+    transitivePeerDependencies:
+      - encoding
+      - supports-color
 
   '@google-cloud/discoveryengine@1.14.0':
     dependencies:

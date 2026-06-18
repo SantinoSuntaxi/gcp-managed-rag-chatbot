@@ -1,10 +1,20 @@
-project_id     = "telco-rag-dev"
-serving_region = "southamerica-west1"
-kb_bucket      = "telco-rag-kb-dev"
-kb_location    = "US"
-bq_dataset     = "chat_analytics"
+# Copia este archivo a terraform.tfvars y rellena con TUS valores.
+# terraform.tfvars NO se commitea (.gitignore).
 
-# IPs públicas de la empresa (reemplazar por las reales; NO commitear el .tfvars real).
-company_public_ips = [
-  "200.0.0.0/24",
-]
+project_id     = "telco-rag-prod"            # ID de tu nuevo proyecto GCP
+region         = "southamerica-west1"        # cercano a Ecuador
+kb_bucket_name = "telco-rag-kb-prod-UNICO"   # nombre global único del bucket
+
+admin_email = "admin@telco.com.ec"           # admin inicial de la app de ingesta
+
+# Seguridad de borde
+company_public_ips     = ["200.0.0.0/24"]    # IPs públicas de la empresa (ingesta)
+widget_allowed_origins = "https://www.telco.com.ec"
+
+# Dominios (opcional — si los pones, crea el LB + SSL gestionado).
+# Déjalos vacíos para empezar sin LB y usar las URLs internas primero.
+chat_domain    = ""                          # ej. "chat.telco.com.ec"
+ingesta_domain = ""                          # ej. "ingesta.telco.com.ec"
+
+# CI/CD
+github_repo = "DakyLabs/gcp-chat-rag-stream-data"

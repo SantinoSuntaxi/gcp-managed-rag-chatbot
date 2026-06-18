@@ -1,23 +1,35 @@
-# infra/terraform
+# infra/terraform — Infraestructura como código
 
-Infraestructura como código. **Un proyecto GCP por entorno** (dev/stg/prod);
-selecciona con `-var-file` distintos. Estado en backend GCS (activar en T-003).
+Despliega **todo** el proyecto en un proyecto GCP nuevo. Guía completa:
+[docs/MANUAL_IMPLEMENTACION.md](../../docs/MANUAL_IMPLEMENTACION.md).
 
-## Archivos
+## Qué crea
 
-- `main.tf` — providers, APIs habilitadas, bucket KB, dataset BQ.
-- `armor.tf` — Cloud Armor (geo EC + allow-list IPs empresa). **Núcleo crítico.**
-- `variables.tf` / `terraform.tfvars.example` — parámetros por entorno.
-- (pendientes) `cloud_run.tf`, `wif.tf`, `datastore.tf` — se añaden en sus fases.
+| Archivo | Recursos |
+|---|---|
+| `apis.tf` | Habilita todas las APIs |
+| `iam.tf` | Service Accounts (mínimo privilegio) + roles |
+| `data.tf` | GCS, Firestore (+TTL), Artifact Registry, BigQuery, Secret Manager |
+| `search.tf` | Vertex AI Search Data Store + App de Chat (crea el agente CX) |
+| `cloudrun.tf` | 3 servicios (chat-bff, kb-sync, ingestion) con ingress seguro |
+| `eventarc.tf` | Trigger GCS → kb-sync |
+| `network.tf` | Load Balancer + Serverless NEG + SSL + Cloud Armor (geo EC / IP empresa) |
+| `cicd.tf` | Workload Identity Federation para GitHub Actions (sin llaves) |
+| `outputs.tf` | URLs, IDs, IP del LB, datos para el CI |
 
-## Uso
+## Uso rápido
 
 ```bash
-cp terraform.tfvars.example dev.tfvars   # editar con valores reales (NO commitear)
+cp terraform.tfvars.example terraform.tfvars   # editar con tus valores
 terraform init
-terraform plan  -var-file=dev.tfvars
-terraform apply -var-file=dev.tfvars
+terraform validate
+terraform plan      # revisar SIEMPRE antes de aplicar
+terraform apply
 ```
 
-> Revisar siempre el `plan` de `armor.tf` manualmente: un error aquí abre o cierra
-> el acceso a producción. Ver ADR-0005.
+## Notas
+
+- **No crea el proyecto GCP** (eso lo haces tú una vez + enlazar billing).
+- El primer apply usa imagen **placeholder**; el CI/CD la reemplaza por la real.
+- Recursos de Vertex AI Search usan el **provider beta**; revisa el `plan`.
+- **núcleo crítico:** `network.tf` (Cloud Armor). Revisa el plan manualmente.

@@ -24,6 +24,8 @@ personal del cliente mantiene el contenido desde una **app de ingesta (TipTap)**
 - **Convenciones (Claude):** [CLAUDE.md](CLAUDE.md)
 - **Cómo trabajar con Claude/modelos sin quemar tokens:** [docs/CLAUDE_WORKFLOW.md](docs/CLAUDE_WORKFLOW.md)
 - **Seguridad:** [docs/SECURITY.md](docs/SECURITY.md) · **Testing:** [docs/TESTING.md](docs/TESTING.md)
+- **📘 Manual de arquitectura (cliente + técnico):** [docs/MANUAL_ARQUITECTURA.md](docs/MANUAL_ARQUITECTURA.md)
+- **📗 Manual de implementación (desplegar con Terraform):** [docs/MANUAL_IMPLEMENTACION.md](docs/MANUAL_IMPLEMENTACION.md)
 - **Costos GCP (estimado + análisis):** [docs/COSTOS.md](docs/COSTOS.md)
 - **Cómo funciona el pipeline:** [docs/PIPELINE_COMO_FUNCIONA.md](docs/PIPELINE_COMO_FUNCIONA.md)
 - **Setup GCP:** [docs/GCP_SETUP.md](docs/GCP_SETUP.md) · **Comandos GCP:** [docs/COMANDOS_GCP.md](docs/COMANDOS_GCP.md)

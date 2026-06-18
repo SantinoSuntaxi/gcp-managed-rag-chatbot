@@ -1,0 +1,30 @@
+# Eventarc: cuando se finaliza un objeto en el bucket de conocimiento → kb-sync.
+# Da la frescura casi-real-time del RAG (ADR-0003).
+resource "google_eventarc_trigger" "gcs_to_kbsync" {
+  name     = "gcs-to-kbsync"
+  location = var.region
+
+  matching_criteria {
+    attribute = "type"
+    value     = "google.cloud.storage.object.v1.finalized"
+  }
+  matching_criteria {
+    attribute = "bucket"
+    value     = google_storage_bucket.kb.name
+  }
+
+  destination {
+    cloud_run_service {
+      service = google_cloud_run_v2_service.kb_sync.name
+      region  = var.region
+      path    = "/"
+    }
+  }
+
+  service_account = google_service_account.kb_sync.email
+
+  depends_on = [
+    google_project_service.apis,
+    google_project_iam_member.gcs_pubsub_publisher,
+  ]
+}

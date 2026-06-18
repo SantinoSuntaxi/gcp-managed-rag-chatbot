@@ -25,9 +25,15 @@ terraform {
 provider "google" {
   project = var.project_id
   region  = var.region
+  # discoveryengine (Vertex AI Search) exige el header de quota project.
+  # Esto hace que el provider lo envíe (equivalente a x-goog-user-project).
+  billing_project       = var.project_id
+  user_project_override  = true
 }
 
 provider "google-beta" {
   project = var.project_id
   region  = var.region
+  billing_project       = var.project_id
+  user_project_override  = true
 }

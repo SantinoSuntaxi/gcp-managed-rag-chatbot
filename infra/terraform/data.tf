@@ -62,13 +62,17 @@ resource "google_bigquery_dataset" "analytics" {
 # --- Secret Manager (firmas y secretos) ---
 resource "google_secret_manager_secret" "session_signing_key" {
   secret_id = "session-signing-key"
-  replication { auto {} }
+  replication {
+    auto {}
+  }
   depends_on = [google_project_service.apis]
 }
 
 resource "google_secret_manager_secret" "auth_secret" {
   secret_id = "auth-secret"
-  replication { auto {} }
+  replication {
+    auto {}
+  }
   depends_on = [google_project_service.apis]
 }
 

@@ -16,9 +16,10 @@ locals {
 
 # --- chat-bff (BFF del widget) ---
 resource "google_cloud_run_v2_service" "chat_bff" {
-  name     = "chat-bff"
-  location = var.region
-  ingress  = local.public_ingress
+  name                = "chat-bff"
+  location            = var.region
+  ingress             = local.public_ingress
+  deletion_protection = false # permite recrear/actualizar sin bloqueo (ponlo true en prod estable)
 
   template {
     service_account = google_service_account.chat_bff.email
@@ -79,9 +80,10 @@ resource "google_cloud_run_v2_service" "chat_bff" {
 
 # --- kb-sync (Eventarc -> Vertex AI Search) ---
 resource "google_cloud_run_v2_service" "kb_sync" {
-  name     = "kb-sync"
-  location = var.region
-  ingress  = "INGRESS_TRAFFIC_ALL" # protegido por IAM: solo la SA de Eventarc lo invoca
+  name                = "kb-sync"
+  location            = var.region
+  ingress             = "INGRESS_TRAFFIC_ALL" # protegido por IAM: solo la SA de Eventarc lo invoca
+  deletion_protection = false
 
   template {
     service_account = google_service_account.kb_sync.email
@@ -120,9 +122,10 @@ resource "google_cloud_run_v2_service" "kb_sync" {
 
 # --- ingestion (panel interno TipTap) ---
 resource "google_cloud_run_v2_service" "ingestion" {
-  name     = "ingestion"
-  location = var.region
-  ingress  = local.public_ingress
+  name                = "ingestion"
+  location            = var.region
+  ingress             = local.public_ingress
+  deletion_protection = false
 
   template {
     service_account = google_service_account.ingestion.email

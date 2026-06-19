@@ -41,6 +41,10 @@ export function makeVertexImporter(): VertexImporter {
 
       // 2. Importar ese JSONL. dataSchema "document" = JSONL con id/structData/content.
       //    INCREMENTAL = upsert solo de este documento (los demás no se tocan).
+      //    NO esperamos operation.promise(): la importación es una operación LARGA
+      //    (minutos). Si esperáramos, el handler de Eventarc excedería su deadline y
+      //    Eventarc reenviaría el evento → cascada de imports del mismo doc. Lanzamos la
+      //    operación y devolvemos rápido; Vertex la procesa async. Monitoreo/dead-letter: Fase 4.
       const [operation] = await client.importDocuments({
         parent: parent(),
         gcsSource: {
@@ -49,8 +53,7 @@ export function makeVertexImporter(): VertexImporter {
         },
         reconciliationMode: "INCREMENTAL",
       });
-      await operation.promise();
-      console.log(`[vertex] importado ${docId} (con metadata)`);
+      console.log(`[vertex] import lanzado ${docId} (operación ${operation.name ?? "?"})`);
     },
 
     async purgeDocument(docId: string): Promise<void> {

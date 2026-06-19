@@ -42,8 +42,12 @@ resource "google_cloud_run_v2_service" "chat_bff" {
         value = var.project_id
       }
       env {
-        name  = "DIALOGFLOW_AGENT_ID"
-        value = google_discovery_engine_chat_engine.bot.chat_engine_metadata[0].dialogflow_agent
+        name = "DIALOGFLOW_AGENT_ID"
+        # chat_engine_metadata.dialogflow_agent es la RUTA completa (projects/.../agents/UUID).
+        # El BFF arma la session path con projectLocationAgentSessionPath, que espera SOLO el
+        # UUID; con la ruta completa generaba una ruta duplicada y detectIntent fallaba con
+        # INVALID_ARGUMENT. regex extrae el último segmento (el ID del agente).
+        value = regex("[^/]+$", google_discovery_engine_chat_engine.bot.chat_engine_metadata[0].dialogflow_agent)
       }
       env {
         name  = "DIALOGFLOW_LOCATION"
@@ -146,6 +150,15 @@ resource "google_cloud_run_v2_service" "ingestion" {
       env {
         name  = "KB_SYNC_URL"
         value = google_cloud_run_v2_service.kb_sync.uri
+      }
+      # El editor consulta el Data Store para confirmar "indexado" tras publicar.
+      env {
+        name  = "VERTEX_DATASTORE_ID"
+        value = google_discovery_engine_data_store.kb.data_store_id
+      }
+      env {
+        name  = "VERTEX_DATASTORE_LOCATION"
+        value = var.search_location
       }
       env {
         name  = "ADMIN_EMAIL"

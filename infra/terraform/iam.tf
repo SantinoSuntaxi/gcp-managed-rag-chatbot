@@ -57,6 +57,13 @@ resource "google_storage_bucket_iam_member" "ingestion_bucket" {
   member = "serviceAccount:${google_service_account.ingestion.email}"
 }
 
+# Solo-lectura del Data Store: el editor consulta si un doc ya se indexó (feedback al usuario).
+resource "google_project_iam_member" "ingestion_discovery_viewer" {
+  project = var.project_id
+  role    = "roles/discoveryengine.viewer"
+  member  = "serviceAccount:${google_service_account.ingestion.email}"
+}
+
 # Eventarc (GCS -> kb-sync) necesita que la SA de GCS pueda publicar a Pub/Sub.
 # depends_on difiere la lectura hasta que la API de storage esté habilitada.
 data "google_storage_project_service_account" "gcs" {

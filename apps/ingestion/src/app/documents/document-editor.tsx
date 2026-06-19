@@ -16,14 +16,14 @@ import { useRouter } from "next/navigation";
 import { Toolbar } from "./toolbar";
 import { PreviewModal } from "./preview-modal";
 import { TEMPLATES, CATEGORIES, EMPTY_META, type DocMeta } from "./templates";
-import { publishDocument, loadDocument } from "@/lib/actions/documents";
+import { publishDocument, loadDocument, checkIndexed } from "@/lib/actions/documents";
 import type { DocumentEntry } from "@/lib/gcs";
 
 interface Props {
   initialDoc?: DocumentEntry | null;
 }
 
-type Status = "idle" | "loading" | "saving" | "saved" | "error";
+type Status = "idle" | "loading" | "saving" | "saved" | "indexing" | "indexed" | "error";
 
 export function DocumentEditor({ initialDoc }: Props) {
   const router = useRouter();
@@ -46,6 +46,8 @@ export function DocumentEditor({ initialDoc }: Props) {
 
   // Ref para que editorProps pueda llamar a handleImageUpload sin dependencia circular.
   const uploadRef = useRef<((f: File) => Promise<void>) | null>(null);
+  // Generación de polling: si se vuelve a publicar, cancela el poll anterior.
+  const pollGen = useRef(0);
 
   const editor = useEditor({
     extensions: [
@@ -125,14 +127,41 @@ export function DocumentEditor({ initialDoc }: Props) {
     setStatus("saving");
     setStatusMsg("Publicando en el bucket…");
     const res = await publishDocument({ ...meta, html: editor.getHTML() });
-    if (res.ok) {
-      setStatus("saved");
-      setStatusMsg(`✓ Guardado en ${res.gcsPath}`);
-      router.refresh();
-    } else {
+    if (!res.ok) {
       setStatus("error");
       setStatusMsg(`Error: ${res.error}`);
+      return;
     }
+    router.refresh();
+    // Subido a GCS. Ahora esperamos a que Vertex lo indexe (async) para confirmar
+    // "indexado", no solo "guardado". No hace falta re-publicar mientras tanto.
+    setStatus("indexing");
+    setStatusMsg("✓ Subido. Indexando en el buscador… (no re-publiques)");
+    const gen = ++pollGen.current;
+    void waitForIndex(gen, meta.category, meta.slug);
+  }
+
+  // Consulta el Data Store hasta que el documento aparezca indexado (o se agote el tiempo).
+  async function waitForIndex(gen: number, category: string, slug: string) {
+    for (let i = 0; i < 40; i++) {
+      const r = await checkIndexed(category, slug);
+      if (pollGen.current !== gen) return; // se volvió a publicar: cancelar este poll
+      if (r.ok && r.indexed === null) {
+        // Sin Vertex configurado (entorno local): no hay indexación que esperar.
+        setStatus("saved");
+        setStatusMsg("✓ Guardado en el bucket.");
+        return;
+      }
+      if (r.ok && r.indexed) {
+        setStatus("indexed");
+        setStatusMsg("✅ Indexado — el bot ya puede responder sobre este documento.");
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 6000));
+      if (pollGen.current !== gen) return;
+    }
+    setStatus("saved");
+    setStatusMsg("✓ Subido. La indexación está tardando; el bot lo verá en breve (no re-publiques).");
   }
 
   const wordCount = editor?.storage.characterCount?.words() ?? 0;
@@ -236,7 +265,7 @@ export function DocumentEditor({ initialDoc }: Props) {
           </button>
         </div>
         {statusMsg && (
-          <span className={`editor-status editor-status-${status === "saved" ? "saved" : status === "error" ? "error" : "saving"}`}>
+          <span className={`editor-status editor-status-${status === "saved" || status === "indexed" ? "saved" : status === "error" ? "error" : "saving"}`}>
             {statusMsg}
           </span>
         )}

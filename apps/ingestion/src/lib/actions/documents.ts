@@ -4,6 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { saveContent, getDocumentHtml } from "@/lib/gcs";
+import { isDocIndexed } from "@/lib/datastore";
 import { recordAudit } from "@/lib/audit";
 
 const schema = z.object({
@@ -47,6 +48,16 @@ export async function publishDocument(input: unknown): Promise<PublishResult> {
 
   revalidatePath("/documents");
   return { ok: true, gcsPath };
+}
+
+export type IndexedResult = { ok: true; indexed: boolean | null } | { ok: false; error: string };
+
+// ¿El documento ya quedó indexado en el Data Store? El editor lo consulta en bucle
+// tras publicar para confirmar "indexado" (no solo "subido a GCS").
+export async function checkIndexed(category: string, slug: string): Promise<IndexedResult> {
+  const session = await auth();
+  if (!session?.user) return { ok: false, error: "no autenticado" };
+  return { ok: true, indexed: await isDocIndexed(category, slug) };
 }
 
 export type LoadResult = { ok: true; html: string } | { ok: false; error: string };

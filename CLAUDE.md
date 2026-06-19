@@ -4,6 +4,22 @@
 > del proyecto para que la asistencia sea consistente entre conversaciones.
 > Cómo trabajar con Claude y los modelos eficientemente: [docs/CLAUDE_WORKFLOW.md](docs/CLAUDE_WORKFLOW.md).
 
+## Reglas operativas del usuario — PRIORIDAD MÁXIMA (no negociables)
+
+> Dadas explícitamente por el usuario (2026-06-19). Tienen prioridad sobre cualquier
+> otra convención de este archivo.
+
+1. **No tocar OTROS proyectos.** Trabajar SOLO en este repo y en el proyecto GCP
+   `my-gcp-project`. Nunca modificar otros proyectos GCP ni otros repos/directorios
+   de trabajo (p. ej. `chatbot-widget`). Ante la duda, preguntar.
+2. **No hacer `git commit` ni `git push` sin autorización explícita del usuario.**
+   Preparar los cambios (editar archivos) y ESPERAR el "ok/commitea" antes de commitear.
+   **Esto anula** la convención previa de "commit en cada cambio".
+3. **Cuidar la integridad del proyecto y de Terraform.** No correr comandos que el
+   usuario debe ejecutar (`terraform apply/destroy`, `gcloud ... delete`): solo se los
+   propongo. Antes de editar `infra/terraform/`, explicar el impacto y pedir revisar el
+   `plan`. Nunca dejar el state ni el código en estado inconsistente/corrupto.
+
 ## Contexto del proyecto
 
 - **Producto:** Chatbot RAG para una telco grande en Ecuador. Responde sobre

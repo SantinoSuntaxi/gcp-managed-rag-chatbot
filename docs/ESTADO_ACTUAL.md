@@ -1,55 +1,56 @@
 # Estado actual del proyecto — Punto de retomada
 
-> Nota de handoff para continuar el trabajo. Última sesión: 2026-06-18.
-> Próxima sesión (esta noche): **terminar el `terraform apply` en us-east1 → subir las 3
-> imágenes → sembrar admin → probar el pipeline**. Detalle abajo en "▶️ Para RETOMAR".
+> Nota de handoff para continuar el trabajo. Última sesión: 2026-06-19.
+> Próxima sesión: **subir las 3 imágenes a Cloud Run (us-east1) → sembrar admin → probar el pipeline**.
 
 ---
 
-## 🚀 ESTADO: migrando `my-gcp-project` a `us-east1` — A MEDIO APLICAR
+## 🚀 ESTADO: infra DESPLEGADA en `my-gcp-project` / `us-east1` (Fase 1)
 
-**Decisión (2026-06-18):** migrar de `southamerica-west1` → **`us-east1`** (co-ubicar el
-cómputo con el backend de IA en `us`/`global`, que domina la latencia). Sin datos que perder.
+Migración `southamerica-west1` → `us-east1` **completa** (`terraform apply` → outputs OK).
+Falta solo subir las imágenes reales (hoy corren la placeholder) y sembrar el admin.
 
-**Hecho hasta ahora:**
-1. ✅ `terraform destroy` — borró lo de `southamerica-west1`.
-2. ✅ Firestore `(default)` huérfana borrada a mano (`gcloud firestore databases delete --database="(default)"`) — el destroy la abandonó por no tener `deletion_policy=DELETE` (ya corregido en `data.tf`).
-3. ⏳ `terraform apply` (us-east1): creó **casi todo** (IAM, buckets, SAs, BigQuery, secretos…) pero **3 recursos fallaron** por "recrear demasiado pronto tras borrar":
+| Recurso | Valor |
+|---|---|
+| Proyecto / Región | `my-gcp-project` / `us-east1` |
+| chat-bff | `https://chat-bff-XXXXXXXX-ue.a.run.app` |
+| ingestion | `https://ingestion-XXXXXXXX-ue.a.run.app` |
+| Artifact Registry | `us-east1-docker.pkg.dev/my-gcp-project/containers` |
+| Agente Dialogflow | `00000000-0000-0000-0000-000000000002` |
+| Data Store | `telco-kb` (location `global`) |
+| WIF pool | `github-pool-2` |
 
-| Recurso | Error | Resolución |
-|---|---|---|
-| WIF pool | `already exists` (soft-delete 30 días) | ✅ Renombrado a `github-pool-2` en `cicd.tf` |
-| Firestore `(default)` | `retry in 245 seconds` (borrado asíncrono) | ⏳ Esperar unos min |
-| Data Store `telco-kb` | `is being deleted` (Discovery Engine lento) | ⏳ Esperar a que termine el borrado |
+> La migración dejó lecciones: el `destroy` abandona la Firestore sin `deletion_policy=DELETE`,
+> y recrear en el mismo proyecto choca con soft-deletes (WIF ~30 días, Data Store "being deleted").
+> Todo documentado en manual **sección 10** y LECCIONES (2026-06-18).
 
-> El usuario decidió **terminar el despliegue en la noche** (para entonces el borrado del
-> Data Store ya habrá terminado y el `apply` pasa limpio).
-
-### ▶️ Para RETOMAR (terminar el despliegue en us-east1)
+### ▶️ Para RETOMAR (subir imágenes + sembrar admin)
 
 ```bash
-cd "/path/to/gcp-chat-rag-stream-data/infra/terraform"
+cd "/path/to/gcp-chat-rag-stream-data"
+PROJECT=my-gcp-project; REGION=us-east1
+AR=$REGION-docker.pkg.dev/$PROJECT/containers
+gcloud auth configure-docker $REGION-docker.pkg.dev
 
-# 1. Re-aplicar (los 3 que faltaban ya estarán listos). Es idempotente.
-terraform apply                       # yes
+docker build --platform=linux/amd64 -t $AR/chat-bff:v1  services/chat-bff  && docker push $AR/chat-bff:v1
+docker build --platform=linux/amd64 -t $AR/kb-sync:v1   services/kb-sync   && docker push $AR/kb-sync:v1
+docker build --platform=linux/amd64 -t $AR/ingestion:v1 apps/ingestion     && docker push $AR/ingestion:v1
 
-# 2. Si dice "Secret ... not found", recarga los 2 secretos y repite el apply:
-echo -n "$(openssl rand -base64 32)" | gcloud secrets versions add session-signing-key --data-file=-
-echo -n "$(openssl rand -base64 32)" | gcloud secrets versions add auth-secret --data-file=-
-terraform apply
-
-# 3. Ver las URLs nuevas de us-east1
-terraform output
+gcloud run deploy chat-bff  --image=$AR/chat-bff:v1  --region=$REGION
+gcloud run deploy kb-sync   --image=$AR/kb-sync:v1   --region=$REGION
+gcloud run deploy ingestion --image=$AR/ingestion:v1 --region=$REGION
 ```
 
-Luego: **build + push + deploy** de las 3 imágenes (paso 6 del manual, con `REGION=us-east1`)
-y **sembrar admin** (paso 6.1). Las 3 imágenes ya están validadas en local.
+Luego sembrar admin (paso 6.1 del manual):
+```bash
+cd apps/ingestion
+GOOGLE_CLOUD_PROJECT=my-gcp-project ADMIN_EMAIL=admin@example.com \
+  ADMIN_PASSWORD='PonClaveFuerte!' npx tsx scripts/seed.ts
+cd ../..
+```
 
-> Si el Data Store `telco-kb` SIGUE `being deleted` en el re-apply, espera más y re-aplica;
-> o renómbralo a `telco-kb-2` en `search.tf` (+ `engine_id` a `telco-bot-2`) para desplegar ya.
-
-> Procedimiento completo de borrar/cambiar región: manual **sección 10**.
-> El `Dockerfile` de la ingesta usa **npm** + `HOSTNAME=0.0.0.0` (ver LECCIONES 2026-06-18).
+> Las 3 imágenes están **validadas en local** (compilan + arrancan). El build amd64 en Mac
+> usa QEMU → la ingesta tarda varios minutos, es normal.
 
 ---
 

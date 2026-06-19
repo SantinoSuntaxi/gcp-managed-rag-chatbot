@@ -4,7 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { saveContent, getDocumentHtml } from "@/lib/gcs";
-import { isDocIndexed } from "@/lib/datastore";
+import { indexedPublishedAt } from "@/lib/datastore";
 import { recordAudit } from "@/lib/audit";
 
 const schema = z.object({
@@ -20,7 +20,7 @@ const schema = z.object({
   html: z.string().min(1),
 });
 
-export type PublishResult = { ok: true; gcsPath: string } | { ok: false; error: string };
+export type PublishResult = { ok: true; gcsPath: string; publishedAt: string } | { ok: false; error: string };
 
 export async function publishDocument(input: unknown): Promise<PublishResult> {
   const session = await auth();
@@ -37,7 +37,7 @@ export async function publishDocument(input: unknown): Promise<PublishResult> {
     price: price ? parseFloat(price) : undefined,
   };
 
-  const { gcsPath } = await saveContent(meta, html);
+  const { gcsPath, publishedAt } = await saveContent(meta, html);
 
   await recordAudit({
     userId: session.user.id,
@@ -47,17 +47,27 @@ export async function publishDocument(input: unknown): Promise<PublishResult> {
   });
 
   revalidatePath("/documents");
-  return { ok: true, gcsPath };
+  return { ok: true, gcsPath, publishedAt };
 }
 
 export type IndexedResult = { ok: true; indexed: boolean | null } | { ok: false; error: string };
 
-// ¿El documento ya quedó indexado en el Data Store? El editor lo consulta en bucle
-// tras publicar para confirmar "indexado" (no solo "subido a GCS").
-export async function checkIndexed(category: string, slug: string): Promise<IndexedResult> {
+// ¿La VERSIÓN recién publicada ya quedó indexada? El editor lo consulta en bucle tras
+// publicar. Compara el published_at esperado con el que tiene el doc en el Data Store:
+// así espera a que ESTA importación termine (no se conforma con una versión vieja).
+//   indexed=true  → esta versión ya está indexada
+//   indexed=false → aún no (importación en curso o doc ausente)
+//   indexed=null  → sin Vertex configurado (entorno local)
+export async function checkIndexed(
+  category: string,
+  slug: string,
+  expectedPublishedAt: string,
+): Promise<IndexedResult> {
   const session = await auth();
   if (!session?.user) return { ok: false, error: "no autenticado" };
-  return { ok: true, indexed: await isDocIndexed(category, slug) };
+  const current = await indexedPublishedAt(category, slug);
+  if (current === undefined) return { ok: true, indexed: null };
+  return { ok: true, indexed: current === expectedPublishedAt };
 }
 
 export type LoadResult = { ok: true; html: string } | { ok: false; error: string };

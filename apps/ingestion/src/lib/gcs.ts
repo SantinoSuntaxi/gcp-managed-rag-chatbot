@@ -41,14 +41,18 @@ async function ensureBucket(): Promise<void> {
 
 // Guarda HTML + metadata JSON. En GCP esto dispara Eventarc → kb-sync → Vertex.
 // En local: pingKbSync() simula esa entrega. Ver ADR-0003.
-export async function saveContent(meta: DocumentMeta, html: string): Promise<{ gcsPath: string }> {
+export async function saveContent(
+  meta: DocumentMeta,
+  html: string,
+): Promise<{ gcsPath: string; publishedAt: string }> {
   await ensureBucket();
   const bucket = storage.bucket(bucketName);
   const base = basePath(meta);
 
+  const publishedAt = new Date().toISOString();
   const metaWithTimestamp: DocumentMeta = {
     ...meta,
-    published_at: new Date().toISOString(),
+    published_at: publishedAt,
   };
 
   // ORDEN IMPORTANTE: meta PRIMERO, html DESPUÉS.
@@ -60,7 +64,7 @@ export async function saveContent(meta: DocumentMeta, html: string): Promise<{ g
   await bucket.file(`${base}.html`).save(html, { contentType: "text/html; charset=utf-8" });
 
   await pingKbSync(`${base}.html`);
-  return { gcsPath: `${base}.html` };
+  return { gcsPath: `${base}.html`, publishedAt };
 }
 
 export async function listDocuments(): Promise<DocumentEntry[]> {

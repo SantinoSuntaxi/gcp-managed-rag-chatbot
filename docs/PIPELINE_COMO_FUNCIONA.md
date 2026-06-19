@@ -262,6 +262,28 @@ tendrán vectores similares aunque usen palabras distintas.
 
 Guarda chunks + vectores + metadata en su índice interno. Listo para búsqueda.
 
+### 5.5 Cómo la ingesta confirma "indexado" (feedback al editor)
+
+Publicar **solo escribe en GCS** (rápido); la importación a Vertex ocurre después, async.
+Para que el editor muestre **"✅ Indexado"** (no solo "guardado"), tras publicar consulta el
+Data Store en bucle:
+
+```
+Editor publica → recuerda el published_at de ESTA versión
+   → cada ~6s: documents.get del docId (sha1 de la ruta, igual que kb-sync)
+   → ¿structData.published_at == el de esta versión?  → sí → "✅ Indexado"
+```
+
+Compara el **`published_at`**, no solo "¿existe el doc?": mientras un import está en curso, el
+documento conserva el `structData` anterior, así que ese campo **solo cambia cuando la
+importación termina**. Por eso el editor espera a que **esa** versión quede indexada, incluso
+al re-publicar (actualizar) un documento que ya existía.
+
+> ⚠️ kb-sync **no espera** a que termine la importación (es una operación larga de minutos); si
+> esperara, Eventarc superaría su deadline y reenviaría el evento → imports en cascada. Por eso
+> el editor consulta el Data Store directamente para saber cuándo terminó. Ver
+> [LECCIONES_APRENDIDAS.md](LECCIONES_APRENDIDAS.md) (2026-06-19).
+
 ---
 
 ## 6. Cómo el chatbot usa todo esto al responder

@@ -164,6 +164,28 @@ si la BD es recreable. Borrar una huérfana: `gcloud firestore databases delete 
 verificar siempre con `gcloud` (ground truth), no solo con `terraform state list`.
 **Fase/Tarea:** Migración de región, Fase 1.
 
+## 2026-06-19 — Esperar la operación de import en el handler de Eventarc → cascada de imports
+**Contexto:** kb-sync importaba a Vertex con `await operation.promise()` dentro del handler HTTP que dispara Eventarc.
+**Qué pasó:** la importación a Vertex es una operación **larga** (minutos). Al esperarla, el handler
+tardaba minutos en responder; Eventarc (Pub/Sub push, entrega "al menos una vez") superaba su
+deadline y **reenviaba** el evento → kb-sync lanzaba otra importación → **cascada** de docenas de
+imports del MISMO doc (uno cada ~8 min, el backoff de Eventarc). Sin duplicados (mismo docId =
+upsert), pero desperdicio de cuota e "Import in progress" colgados.
+**Cómo lo aplico:** en un handler disparado por Eventarc/Pub/Sub, **NO esperar operaciones largas**:
+lanzarlas (`importDocuments`) y devolver 200 rápido; Vertex las procesa async. El tiempo de respuesta
+del handler debe ser **<< el deadline de la suscripción**. Monitoreo/dead-letter va aparte (Fase 4).
+**Fase/Tarea:** Fix del pipeline (kb-sync v2).
+
+## 2026-06-19 — Confirmar "indexado" comparando published_at, no solo "¿existe?"
+**Contexto:** El editor de la ingesta confirmaba "indexado" con un `documents.get` (¿existe el doc?).
+**Qué pasó:** al **re-publicar** (actualizar) un doc, `documents.get` devolvía 200 por la versión
+**vieja** (mientras la nueva aún importaba), así que el editor decía "Indexado" prematuramente.
+**Cómo lo aplico:** comparar el `structData.published_at` del Data Store con el de la publicación
+recién hecha. Mientras el import está en curso, el doc conserva el `structData` anterior → el campo
+solo cambia al terminar. Así el editor espera a que **esa** versión quede indexada. El docId que
+consulta la ingesta = `sha1(ruta)`, idéntico al `documentIdFor` de kb-sync.
+**Fase/Tarea:** Fix del pipeline (ingesta v3).
+
 <!-- Próximas entradas: control de costos en Conversational Agents, latencia GCP
      hacia Ecuador, sorpresas de Eventarc/idempotencia, tuning de grounding en CX,
      uso de modelos de Claude por tipo de tarea, etc. -->

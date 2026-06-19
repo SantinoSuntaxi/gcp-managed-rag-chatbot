@@ -138,13 +138,13 @@ export function DocumentEditor({ initialDoc }: Props) {
     setStatus("indexing");
     setStatusMsg("✓ Subido. Indexando en el buscador… (no re-publiques)");
     const gen = ++pollGen.current;
-    void waitForIndex(gen, meta.category, meta.slug);
+    void waitForIndex(gen, meta.category, meta.slug, res.publishedAt);
   }
 
-  // Consulta el Data Store hasta que el documento aparezca indexado (o se agote el tiempo).
-  async function waitForIndex(gen: number, category: string, slug: string) {
+  // Consulta el Data Store hasta que ESTA versión publicada quede indexada (o se agote el tiempo).
+  async function waitForIndex(gen: number, category: string, slug: string, publishedAt: string) {
     for (let i = 0; i < 40; i++) {
-      const r = await checkIndexed(category, slug);
+      const r = await checkIndexed(category, slug, publishedAt);
       if (pollGen.current !== gen) return; // se volvió a publicar: cancelar este poll
       if (r.ok && r.indexed === null) {
         // Sin Vertex configurado (entorno local): no hay indexación que esperar.

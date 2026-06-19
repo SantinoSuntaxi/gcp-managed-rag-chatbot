@@ -17,21 +17,32 @@ function docIdFor(category: string, slug: string): string {
   return createHash("sha1").update(`${prefix}${category}/${slug}.html`).digest("hex");
 }
 
-// true = ya está en el Data Store; false = aún no; null = sin Vertex configurado (local).
-export async function isDocIndexed(category: string, slug: string): Promise<boolean | null> {
-  if (!project || !dataStore) return null;
+// Devuelve el published_at del doc TAL COMO ESTÁ en el Data Store. Comparándolo con el
+// de la publicación recién hecha, el editor sabe si ESTA versión ya quedó indexada (no
+// solo si existe una versión vieja). Mientras un import está en curso, el doc conserva el
+// structData anterior, así que el published_at solo cambia cuando la importación termina.
+//   string  = published_at indexado
+//   null    = el doc aún no está (404)
+//   undefined = sin Vertex configurado (entorno local)
+export async function indexedPublishedAt(
+  category: string,
+  slug: string,
+): Promise<string | null | undefined> {
+  if (!project || !dataStore) return undefined;
   const host =
     location === "global" ? "discoveryengine.googleapis.com" : `${location}-discoveryengine.googleapis.com`;
   const docId = docIdFor(category, slug);
   const url = `https://${host}/v1/projects/${project}/locations/${location}/collections/default_collection/dataStores/${dataStore}/branches/default_branch/documents/${docId}`;
   try {
     const token = await auth.getAccessToken();
-    if (!token) return false;
+    if (!token) return null;
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${token}`, "x-goog-user-project": project },
     });
-    return res.ok; // 200 = indexado/presente; 404 = todavía no
+    if (!res.ok) return null; // 404 = todavía no está
+    const doc = (await res.json()) as { structData?: { published_at?: string } };
+    return doc.structData?.published_at ?? null;
   } catch {
-    return false;
+    return null;
   }
 }

@@ -186,6 +186,33 @@ solo cambia al terminar. Así el editor espera a que **esa** versión quede inde
 consulta la ingesta = `sha1(ruta)`, idéntico al `documentIdFor` de kb-sync.
 **Fase/Tarea:** Fix del pipeline (ingesta v3).
 
+## 2026-06-20 — El RAG no generaba: faltaba SEARCH_ADD_ON_LLM (el chat engine no lo enciende)
+**Contexto:** Vertex AI Search + Conversational Agents creados por Terraform. El agente caía
+siempre en `sys.no-match-default` ("no entendí / reformula"); nunca generaba desde el data store.
+**Qué pasó:** El `google_discovery_engine_chat_engine` (CHAT) **NO expone ni enciende** el add-on
+de LLM. Las respuestas **generativas** de Vertex AI Search se encienden **A NIVEL DE COLECCIÓN**
+con un `google_discovery_engine_search_engine` que tenga `search_add_ons = ["SEARCH_ADD_ON_LLM"]`.
+Sin **ningún** engine con ese add-on en la colección, el data store handler del agente no puede
+generar → no-match. Además, un search engine exige un data store con `SOLUTION_TYPE_SEARCH` (un
+data store CHAT-only NO sirve y aparece como "not compatible with search apps").
+**Diagnóstico rápido:** el `:answer` del motor falla con *"This feature is only available when
+Large Language Model add-on is enabled"* (FAILED_PRECONDITION) si está apagado.
+**Cómo lo aplico (config IaC correcto, verificado):** UN solo data store con AMBOS solution types
+`["SOLUTION_TYPE_CHAT", "SOLUTION_TYPE_SEARCH"]`. CHAT lo **EXIGE** el chat_engine (doc del provider:
+"All listed DataStores must be SOLUTION_TYPE_CHAT"); SEARCH permite colgarle un `search_engine` con
+`SEARCH_ADD_ON_LLM` (**tier STANDARD basta — NO Enterprise**) que enciende lo generativo. El agente
+auto-creado por el chat_engine HEREDA ese data store (sin pasos manuales) y, como ya trae el LLM,
+genera. `depends_on` del chat_engine al search_engine para que el LLM exista antes del agente
+(propaga ~5 min). NO usar SEARCH-only (rompe el chat_engine) ni CHAT-only (no genera). kb-sync y
+chat-bff apuntan al MISMO data store. CHAT+SEARCH cuesta IGUAL que SEARCH-only (mismo data store);
+el costo es la generación por query, topada por el budget kill-switch. **Standard + LLM add-on ≠
+Enterprise** (Enterprise solo agrega búsqueda semántica/extractiva, más cara). Ver `search.tf`.
+**Verificar 1er deploy nuevo (~5 min):** data store telco-kb con ambos solution types; engine
+telco-search con SEARCH_ADD_ON_LLM; el data store handler del flow del agente apunta a telco-kb;
+y un mensaje real al chat-bff GENERA (no no-match). Si el handler no auto-apunta, es el único
+residual a automatizar/documentar.
+**Fase/Tarea:** Fase 3 (que el bot responda) — el candado final del RAG.
+
 <!-- Próximas entradas: control de costos en Conversational Agents, latencia GCP
      hacia Ecuador, sorpresas de Eventarc/idempotencia, tuning de grounding en CX,
      uso de modelos de Claude por tipo de tarea, etc. -->

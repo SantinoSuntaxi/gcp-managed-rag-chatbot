@@ -41,54 +41,16 @@ Detalle de cada fase en el [paso 4](#4-desplegar-la-infraestructura--en-2-fases)
 
 ---
 
-## Atajo: `deploy.sh` (proyecto de prueba en casi un comando)
+## Atajo: runbook manual (molde reutilizable)
 
-Para un **proyecto nuevo de prueba**, el script [`deploy.sh`](../deploy.sh) (en la raíz)
-hace **automáticamente los pasos 4, 5, 6 y 6.1** de este manual, en orden:
+Para desplegar a un proyecto nuevo **paso a paso** (a mano, sin script), sigue el
+**[Runbook de deploy manual](RUNBOOK_DEPLOY_MANUAL.md)** — es un **molde**: para cada proyecto,
+una **carpeta-copia vacía** + un **proyecto GCP nuevo** + los pasos a mano. Cada deploy queda
+**aislado** (state local por carpeta), así no arriesgas el que ya funciona.
 
-1. `terraform apply` (1ra pasada — los Cloud Run fallan por secretos vacíos, es normal).
-2. Carga los **2 secretos** con valores aleatorios fuertes.
-3. `terraform apply` (2da pasada — ahora los Cloud Run sí se crean).
-4. **Build + push + deploy** de las 3 imágenes (`chat-bff`, `kb-sync`, `ingestion`, amd64).
-5. **Siembra el admin** (te pide email y contraseña).
-
-```bash
-# Prerrequisitos: pasos 0, 1 y 3 de este manual (crear proyecto + billing + editar tfvars)
-gcloud config set project TU_PROYECTO_NUEVO
-gcloud auth login && gcloud auth application-default login
-./deploy.sh
-# Al final imprime el <script> del widget con la URL nueva del BFF (paso 7/9).
-```
-
-> ⚠️ Usa `terraform apply -auto-approve` → **solo para pruebas**. Para **producción**,
-> sigue los pasos 4–6 a mano y revisa el `plan`. La Fase 2 (borde/Cloud Armor) **no**
-> la toca el script: eso se hace aparte (paso 4, FASE 2).
-
-Si prefieres entender cada paso o vas a producción, ignora el atajo y sigue el manual completo abajo.
-
-### Dos proyectos en paralelo (comparar sin tocar el que funciona)
-
-Para desplegar un proyecto **nuevo** sin arriesgar el que ya funciona, lo crítico es **aislar
-el state de Terraform**: cada proyecto, su propio state. El provider apunta a `project_id` de
-tfvars, así que **cambiar solo gcloud NO basta** — el state es lo que manda (si reusas el state
-del proyecto viejo con un `project_id` nuevo, Terraform intentaría **migrar/destruir** lo viejo).
-
-```bash
-# 1. Crear el proyecto nuevo + billing, y apuntar gcloud
-gcloud config set project PROYECTO_NUEVO
-
-# 2. Aislar el state en un workspace propio (el 'default' deja intacto el proyecto viejo)
-terraform -chdir=infra/terraform workspace new proyecto-nuevo
-
-# 3. Editar terraform.tfvars → project_id = PROYECTO_NUEVO, kb_bucket_name = PROYECTO_NUEVO-kb
-# 4. Desplegar
-./deploy.sh
-```
-
-`deploy.sh` te protege con **dos guardas**: (1) **aborta** si gcloud y tfvars apuntan a proyectos
-distintos; (2) **avisa** si el state ya rastrea recursos de otro proyecto (que migraría/dañaría).
-
-Para volver a inspeccionar el viejo: `terraform -chdir=infra/terraform workspace select default`.
+> Clave: **una carpeta-clon por proyecto**. El state de Terraform es local a la carpeta, así que
+> clonar en una carpeta vacía aísla cada proyecto sin tocar los demás. **No reapliques en un
+> proyecto que ya funciona** (recrearía `telco-kb`, que es inmutable, y lo rompería).
 
 ---
 

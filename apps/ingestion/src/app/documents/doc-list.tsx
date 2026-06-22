@@ -97,14 +97,27 @@ export function DocList({ docs, editSlug, editCategory }: Props) {
                 key={doc.gcsPath}
                 className={`doc-item${active ? " doc-item-active" : ""}`}
               >
-                <div className="doc-item-title">{doc.title || doc.slug}</div>
-                <div className="doc-item-meta">
-                  <span className="badge badge-editor">{doc.category}</span>
-                  {doc.price ? <span className="doc-price">${doc.price}</span> : null}
-                  {doc.valid_until ? <span className="doc-until">hasta {doc.valid_until}</span> : null}
-                </div>
-                <div className="doc-item-time">
-                  {isPurging ? "Eliminando del índice…" : timeAgo(doc.updated)}
+                {/* Clic en la tarjeta = VISTA PREVIA (lectura); editar/eliminar son botones aparte. */}
+                <div
+                  className="doc-item-clickable"
+                  role="button"
+                  tabIndex={0}
+                  title="Ver vista previa"
+                  onClick={() => openPreview(doc)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPreview(doc); } }}
+                >
+                  <div className="doc-item-title">
+                    {doc.title || doc.slug}
+                    {isLoading && <span className="doc-until"> · cargando…</span>}
+                  </div>
+                  <div className="doc-item-meta">
+                    <span className="badge badge-editor">{doc.category}</span>
+                    {doc.price ? <span className="doc-price">${doc.price}</span> : null}
+                    {doc.valid_until ? <span className="doc-until">hasta {doc.valid_until}</span> : null}
+                  </div>
+                  <div className="doc-item-time">
+                    {isPurging ? "Eliminando del índice…" : timeAgo(doc.updated)}
+                  </div>
                 </div>
                 <div className="doc-item-actions">
                   <Link
@@ -113,14 +126,6 @@ export function DocList({ docs, editSlug, editCategory }: Props) {
                   >
                     ✎ Editar
                   </Link>
-                  <button
-                    type="button"
-                    className="doc-action-btn doc-action-preview"
-                    onClick={() => openPreview(doc)}
-                    disabled={isLoading}
-                  >
-                    {isLoading ? "…" : "👁 Ver"}
-                  </button>
                   <button
                     type="button"
                     className="doc-action-btn doc-action-delete"

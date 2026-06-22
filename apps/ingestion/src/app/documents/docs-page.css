@@ -65,6 +65,7 @@
 
 .doc-item:hover    { background: var(--gray-50); }
 .doc-item-active   { background: var(--accent-50); border-left-color: var(--c-primary); }
+.doc-item-clickable:focus-visible { outline: 2px solid var(--accent-400); outline-offset: -3px; border-radius: var(--r-sm); }
 
 .doc-item-title {
   font-size: 13px;

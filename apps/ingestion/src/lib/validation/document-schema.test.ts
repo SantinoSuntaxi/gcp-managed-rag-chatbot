@@ -41,4 +41,15 @@ describe("validateDocument", () => {
     expect(validateDocument({ ...valid, price: "35.00" }).ok).toBe(true);
     expect(validateDocument({ ...valid, price: "" }).ok).toBe(true);
   });
+
+  it("rechaza vigencia incoherente (válido hasta anterior a válido desde)", () => {
+    const r = validateDocument({ ...valid, valid_from: "2026-12-31", valid_until: "2026-01-01" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.fieldErrors.valid_until?.length).toBeGreaterThan(0);
+  });
+
+  it("acepta vigencia coherente y vigencia ausente", () => {
+    expect(validateDocument({ ...valid, valid_from: "2026-01-01", valid_until: "2026-12-31" }).ok).toBe(true);
+    expect(validateDocument(valid).ok).toBe(true);
+  });
 });

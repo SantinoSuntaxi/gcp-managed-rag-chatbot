@@ -25,7 +25,11 @@ export const documentSchema = z.object({
   valid_from: z.string().optional(),
   valid_until: z.string().optional(),
   html: z.string().min(1, "El contenido no puede estar vacío"),
-});
+}).refine(
+  // Fechas en formato YYYY-MM-DD → comparación lexicográfica = cronológica.
+  (d) => !d.valid_from || !d.valid_until || d.valid_until >= d.valid_from,
+  { message: "“Válido hasta” no puede ser anterior a “válido desde”", path: ["valid_until"] },
+);
 
 export type DocumentInput = z.infer<typeof documentSchema>;
 export type FieldErrors = Record<string, string[]>;

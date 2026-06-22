@@ -153,7 +153,7 @@ export function DocumentEditor({ initialDoc }: Props) {
     if (!editor) return;
     setStatus("saving");
     setStatusMsg("Publicando en el bucket…");
-    const res = await publishDocument({ ...meta, html: editor.getHTML() });
+    const res = await publishDocument({ ...meta, html: editor.getHTML() }, !initialDoc);
     if (!res.ok) {
       setStatus("error");
       setStatusMsg(res.error);
@@ -171,8 +171,8 @@ export function DocumentEditor({ initialDoc }: Props) {
 
   // Enfoca el primer campo con error para que el usuario sepa dónde corregir.
   function focusFirstError(fe: FieldErrors) {
-    const idByField: Record<string, string> = { title: "ed-title", slug: "ed-slug", category: "ed-cat", price: "ed-price" };
-    for (const f of ["title", "slug", "category", "price"]) {
+    const idByField: Record<string, string> = { title: "ed-title", slug: "ed-slug", category: "ed-cat", price: "ed-price", valid_until: "ed-to" };
+    for (const f of ["title", "slug", "category", "price", "valid_until"]) {
       if (fe[f]?.length) { document.getElementById(idByField[f])?.focus(); return; }
     }
   }
@@ -197,7 +197,7 @@ export function DocumentEditor({ initialDoc }: Props) {
       if (pollGen.current !== gen) return;
     }
     setStatus("saved");
-    setStatusMsg("✓ Subido. La indexación está tardando; el bot lo verá en breve (no re-publiques).");
+    setStatusMsg("Guardado. No se confirmó el indexado en ~4 min — puede seguir procesando o haber fallado; revísalo más tarde.");
   }
 
   const wordCount = editor?.storage.characterCount?.words() ?? 0;
@@ -284,10 +284,11 @@ export function DocumentEditor({ initialDoc }: Props) {
           <input id="ed-from" className="input" type="date" value={meta.valid_from}
             onChange={(e) => setField("valid_from", e.target.value)} />
         </div>
-        <div className="meta-field">
+        <div className={`meta-field${errors.valid_until ? " meta-field-error" : ""}`}>
           <label className="label" htmlFor="ed-to">Válido hasta</label>
-          <input id="ed-to" className="input" type="date" value={meta.valid_until}
+          <input id="ed-to" className={`input${errors.valid_until ? " input-error" : ""}`} type="date" value={meta.valid_until}
             onChange={(e) => setField("valid_until", e.target.value)} />
+          {errors.valid_until && <p className="field-error">{errors.valid_until[0]}</p>}
         </div>
       </div>
 

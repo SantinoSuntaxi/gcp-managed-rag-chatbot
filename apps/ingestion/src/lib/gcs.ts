@@ -93,6 +93,13 @@ export async function getDocumentHtml(category: string, slug: string): Promise<s
   return buf.toString("utf8");
 }
 
+// ¿Ya existe un documento con esa categoría+slug? Para avisar de colisiones antes de sobrescribir.
+export async function contentExists(category: string, slug: string): Promise<boolean> {
+  await ensureBucket();
+  const [exists] = await storage.bucket(bucketName).file(`${basePath({ category, slug })}.html`).exists();
+  return exists;
+}
+
 // Borra el documento (.html + .meta.json) del bucket. Borra el .html PRIMERO para que el evento
 // "deleted" dispare la purga del índice mientras el .meta.json aún existe (simétrico al orden de
 // saveContent). En GCP esto requiere un trigger Eventarc de tipo "deleted"; en local lo simula

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
-import { saveContent, getDocumentHtml, deleteContent } from "@/lib/gcs";
+import { saveContent, getDocumentHtml, deleteContent, contentExists } from "@/lib/gcs";
 import { indexedPublishedAt } from "@/lib/datastore";
 import { recordAudit } from "@/lib/audit";
 import { validateDocument, type FieldErrors } from "@/lib/validation/document-schema";
@@ -13,7 +13,7 @@ export type PublishResult =
   | { ok: true; gcsPath: string; publishedAt: string }
   | { ok: false; error: string; fieldErrors?: FieldErrors };
 
-export async function publishDocument(input: unknown): Promise<PublishResult> {
+export async function publishDocument(input: unknown, isNew = false): Promise<PublishResult> {
   const session = await auth();
   if (!session?.user) return { ok: false, error: "no autenticado" };
 
@@ -30,19 +30,34 @@ export async function publishDocument(input: unknown): Promise<PublishResult> {
     price: price ? parseFloat(price) : undefined,
   };
 
-  // Inyecta la "ficha" de metadata en el contenido (sin doble llenado; se regenera cada vez).
-  const htmlConFicha = injectFicha(html, meta);
-  const { gcsPath, publishedAt } = await saveContent(meta, htmlConFicha);
+  // Colisión de slug: si es un documento NUEVO y ya existe ese category/slug, no sobrescribir en
+  // silencio el de otro autor. Al EDITAR (isNew=false) sí se permite reemplazar.
+  if (isNew && (await contentExists(meta.category, meta.slug))) {
+    return {
+      ok: false,
+      error: "Ya existe un documento con ese slug y categoría.",
+      fieldErrors: { slug: ["Ya existe — usa otro slug o edita el documento existente."] },
+    };
+  }
 
-  await recordAudit({
-    userId: session.user.id,
-    action: "DOCUMENT_PUBLISH",
-    target: `${meta.category}/${meta.slug}`,
-    detail: { title: meta.title, bytes: htmlConFicha.length, gcsPath },
-  });
+  try {
+    // Inyecta la "ficha" de metadata en el contenido (sin doble llenado; se regenera cada vez).
+    const htmlConFicha = injectFicha(html, meta);
+    const { gcsPath, publishedAt } = await saveContent(meta, htmlConFicha);
 
-  revalidatePath("/documents");
-  return { ok: true, gcsPath, publishedAt };
+    await recordAudit({
+      userId: session.user.id,
+      action: "DOCUMENT_PUBLISH",
+      target: `${meta.category}/${meta.slug}`,
+      detail: { title: meta.title, bytes: htmlConFicha.length, gcsPath },
+    });
+
+    revalidatePath("/documents");
+    return { ok: true, gcsPath, publishedAt };
+  } catch (err) {
+    console.error("[publishDocument] fallo al guardar/indexar", err);
+    return { ok: false, error: "No se pudo guardar el documento (almacenamiento o índice). Reintenta." };
+  }
 }
 
 export type IndexedResult = { ok: true; indexed: boolean | null } | { ok: false; error: string };

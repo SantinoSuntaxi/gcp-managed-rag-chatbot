@@ -83,10 +83,10 @@ no tocarlos como "limpieza" incidental.
 
 | Archivo | Por qué | Test que debe seguir verde |
 |---|---|---|
-| `services/chat-bff/src/session.ts` | Emisión/validación de sesión del widget | `vitest run session` |
-| `services/chat-bff/src/budget.ts` | Kill-switch de costos (anti-runaway) | `vitest run budget` |
-| `services/chat-bff/src/ratelimit.ts` | Anti-abuso por sesión/IP | `vitest run ratelimit` |
-| `services/chat-bff/src/promptGuard.ts` | Defensa prompt-injection | `vitest run promptGuard` |
+| `services/chat-bff/src/session.ts` | Emisión/validación de sesión del widget | `vitest run security` |
+| `services/chat-bff/src/budget.ts` | Kill-switch de costos (anti-runaway) | ⚠️ sin test propio aún — agregar uno antes de tocarlo (regla de seguridad arriba) |
+| `services/chat-bff/src/ratelimit.ts` | Anti-abuso por sesión/IP | ⚠️ sin test propio aún — agregar uno antes de tocarlo |
+| `services/chat-bff/src/promptGuard.ts` | Defensa prompt-injection | `vitest run security` |
 | `services/kb-sync/src/import.ts` | Integridad del Data Store (calidad RAG) | `vitest run import` |
 | `infra/terraform/armor.tf` | Geo EC + allow-list IPs empresa | `terraform validate` + plan revisado |
 

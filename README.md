@@ -19,6 +19,7 @@ personal del cliente mantiene el contenido desde una **app de ingesta (TipTap)**
 
 ## Documentos clave
 
+- **📐 Referencia técnica (fuente única de contexto):** [docs/REFERENCIA_TECNICA.md](docs/REFERENCIA_TECNICA.md)
 - **Arquitectura:** [ARCHITECTURE.md](ARCHITECTURE.md)
 - **Plan de trabajo:** [ROADMAP.md](ROADMAP.md)
 - **Convenciones (Claude):** [CLAUDE.md](CLAUDE.md)
@@ -39,10 +40,10 @@ Requisitos: Docker, pnpm, Node 20+.
 ```bash
 cp .env.example .env        # ajusta valores locales
 pnpm install
-docker compose up           # redis + fake-gcs + chat-bff + kb-sync + ingestion
+docker compose up           # fake-gcs + firestore + chat-bff + kb-sync + ingestion
 ```
 
-- Ingesta: http://localhost:3000
+- Ingesta: http://localhost:3002
 - BFF (health): http://localhost:8080/healthz
 - En local NO se usan servicios GCP reales: GCS→fake-gcs, Dialogflow/Vertex→mock.
 

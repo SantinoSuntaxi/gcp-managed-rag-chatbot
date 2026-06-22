@@ -122,18 +122,43 @@ export async function uploadImage(buffer: Buffer, ext: string, contentType: stri
   return gcsPath;
 }
 
+// Token de identidad (OIDC) del metadata server para invocar kb-sync, que en GCP exige
+// autenticación. En local (sin metadata server) devuelve null y el ping va sin token
+// (kb-sync local acepta sin auth). La audiencia es la URL de kb-sync.
+async function getIdToken(audience: string): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=${encodeURIComponent(audience)}`,
+      { headers: { "Metadata-Flavor": "Google" }, signal: AbortSignal.timeout(2000) },
+    );
+    if (!res.ok) return null;
+    return (await res.text()).trim();
+  } catch {
+    return null;
+  }
+}
+
+// Notifica a kb-sync un cambio en GCS.
+// IMPORTANTE (purga al eliminar): en GCP los FINALIZE (altas/ediciones) los entrega Eventarc,
+// pero los DELETE NO llegan cuando el bucket tiene SOFT-DELETE activo (GCS no dispara
+// OBJECT_DELETE en un borrado normal). Por eso este ping DIRECTO y AUTENTICADO es el que
+// dispara la purga del índice al eliminar. Para no duplicar imports, en GCP solo se pinga el
+// DELETE (el FINALIZE ya lo cubre Eventarc); en local (sin token/Eventarc) se pinga todo.
 async function pingKbSync(
   objectPath: string,
   eventType: "finalized" | "deleted" = "finalized",
 ): Promise<void> {
   const url = process.env.KB_SYNC_URL;
   if (!url) return;
+  const token = await getIdToken(url);
+  if (token && eventType === "finalized") return; // FINALIZE en GCP ya lo entrega Eventarc
   try {
     await fetch(url, {
       method: "POST",
       headers: {
         "content-type": "application/json",
         "ce-type": `google.cloud.storage.object.v1.${eventType}`,
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify({ bucket: bucketName, name: objectPath }),
     });

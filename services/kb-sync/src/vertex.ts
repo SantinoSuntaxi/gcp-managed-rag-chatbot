@@ -57,13 +57,22 @@ export function makeVertexImporter(): VertexImporter {
     },
 
     async purgeDocument(docId: string): Promise<void> {
-      const [operation] = await client.purgeDocuments({
-        parent: parent(),
-        filter: `id: ANY("${docId}")`,
-        force: true,
-      });
-      await operation.promise();
-      console.log(`[vertex] purgado ${docId}`);
+      // Borra UN documento por su nombre de recurso. OJO: NO usar purgeDocuments con
+      // `filter: id: ANY(...)` — Discovery Engine NO soporta ese campo en el filtro de purga
+      // ("Unsupported field in the filter query id", 400) y la purga nunca ocurría: el objeto
+      // se borraba de GCS pero quedaba indexado y el bot seguía respondiéndolo.
+      const name = `${parent()}/documents/${docId}`;
+      try {
+        await client.deleteDocument({ name });
+        console.log(`[vertex] borrado del índice ${docId}`);
+      } catch (err) {
+        // Idempotente: si ya no estaba (NOT_FOUND = gRPC 5), no es error.
+        if ((err as { code?: number }).code === 5) {
+          console.log(`[vertex] ${docId} ya no estaba en el índice (NOT_FOUND)`);
+          return;
+        }
+        throw err;
+      }
     },
   };
 }

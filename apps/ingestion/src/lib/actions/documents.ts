@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
-import { saveContent, getDocumentHtml } from "@/lib/gcs";
+import { saveContent, getDocumentHtml, deleteContent } from "@/lib/gcs";
 import { indexedPublishedAt } from "@/lib/datastore";
 import { recordAudit } from "@/lib/audit";
 import { validateDocument, type FieldErrors } from "@/lib/validation/document-schema";
@@ -78,4 +78,36 @@ export async function loadDocument(category: string, slug: string): Promise<Load
   });
 
   return { ok: true, html };
+}
+
+const SLUG_RE = /^[a-z0-9-]+$/;
+
+export type DeleteResult = { ok: true } | { ok: false; error: string };
+
+// Elimina un documento: borra .html + .meta.json del bucket, lo que dispara la purga del índice.
+export async function deleteDocument(category: string, slug: string): Promise<DeleteResult> {
+  const session = await auth();
+  if (!session?.user) return { ok: false, error: "no autenticado" };
+  if (!SLUG_RE.test(category) || !SLUG_RE.test(slug)) return { ok: false, error: "categoría o slug inválidos" };
+
+  await deleteContent(category, slug);
+  await recordAudit({
+    userId: session.user.id,
+    action: "DOCUMENT_DELETE",
+    target: `${category}/${slug}`,
+  });
+  revalidatePath("/documents");
+  return { ok: true };
+}
+
+export type PurgedResult = { ok: true; purged: boolean } | { ok: false; error: string };
+
+// ¿La purga del índice ya terminó? La lista lo consulta en bucle tras eliminar.
+//   purged=true  → ya no está en el Data Store (404), o no hay Vertex (entorno local).
+//   purged=false → aún aparece en el índice (purga en curso).
+export async function checkPurged(category: string, slug: string): Promise<PurgedResult> {
+  const session = await auth();
+  if (!session?.user) return { ok: false, error: "no autenticado" };
+  const current = await indexedPublishedAt(category, slug);
+  return { ok: true, purged: current === null || current === undefined };
 }

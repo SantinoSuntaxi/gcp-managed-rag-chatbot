@@ -93,6 +93,19 @@ export async function getDocumentHtml(category: string, slug: string): Promise<s
   return buf.toString("utf8");
 }
 
+// Borra el documento (.html + .meta.json) del bucket. Borra el .html PRIMERO para que el evento
+// "deleted" dispare la purga del índice mientras el .meta.json aún existe (simétrico al orden de
+// saveContent). En GCP esto requiere un trigger Eventarc de tipo "deleted"; en local lo simula
+// pingKbSync(..., "deleted").
+export async function deleteContent(category: string, slug: string): Promise<void> {
+  await ensureBucket();
+  const bucket = storage.bucket(bucketName);
+  const base = basePath({ category, slug });
+  await bucket.file(`${base}.html`).delete({ ignoreNotFound: true });
+  await bucket.file(`${base}.meta.json`).delete({ ignoreNotFound: true });
+  await pingKbSync(`${base}.html`, "deleted");
+}
+
 // Sube una imagen al prefijo images/ del bucket.
 // Devuelve el path de GCS (sin bucket), que se usa en el proxy /api/images/...
 export async function uploadImage(buffer: Buffer, ext: string, contentType: string): Promise<string> {
@@ -102,7 +115,10 @@ export async function uploadImage(buffer: Buffer, ext: string, contentType: stri
   return gcsPath;
 }
 
-async function pingKbSync(objectPath: string): Promise<void> {
+async function pingKbSync(
+  objectPath: string,
+  eventType: "finalized" | "deleted" = "finalized",
+): Promise<void> {
   const url = process.env.KB_SYNC_URL;
   if (!url) return;
   try {
@@ -110,11 +126,11 @@ async function pingKbSync(objectPath: string): Promise<void> {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "ce-type": "google.cloud.storage.object.v1.finalized",
+        "ce-type": `google.cloud.storage.object.v1.${eventType}`,
       },
       body: JSON.stringify({ bucket: bucketName, name: objectPath }),
     });
   } catch (err) {
-    console.error("[gcs] ping a kb-sync falló (no bloquea la publicación)", err);
+    console.error("[gcs] ping a kb-sync falló (no bloquea la operación)", err);
   }
 }

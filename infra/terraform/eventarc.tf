@@ -52,3 +52,37 @@ resource "google_eventarc_trigger" "gcs_to_kbsync" {
     google_project_iam_member.kb_sync_event_receiver,
   ]
 }
+
+# Eventarc: cuando se BORRA un objeto del bucket → kb-sync purga el documento del índice.
+# Eventarc exige un trigger por tipo de evento, así que el borrado va aparte del "finalized".
+# Sin esto, eliminar un documento NO lo quita del Data Store (queda fantasma en el RAG).
+resource "google_eventarc_trigger" "gcs_to_kbsync_deleted" {
+  name     = "gcs-to-kbsync-deleted"
+  location = var.region
+
+  matching_criteria {
+    attribute = "type"
+    value     = "google.cloud.storage.object.v1.deleted"
+  }
+  matching_criteria {
+    attribute = "bucket"
+    value     = google_storage_bucket.kb.name
+  }
+
+  destination {
+    cloud_run_service {
+      service = google_cloud_run_v2_service.kb_sync.name
+      region  = var.region
+      path    = "/"
+    }
+  }
+
+  service_account = google_service_account.kb_sync.email
+
+  depends_on = [
+    google_project_service.apis,
+    google_project_iam_member.gcs_pubsub_publisher,
+    google_project_iam_member.eventarc_agent,
+    google_project_iam_member.kb_sync_event_receiver,
+  ]
+}

@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { PreviewModal } from "./preview-modal";
+import { ConfirmDialog } from "./confirm-dialog";
+import { deleteDocument, checkPurged } from "@/lib/actions/documents";
 import type { DocumentEntry } from "@/lib/gcs";
 
 interface Props {
@@ -24,13 +27,17 @@ function timeAgo(iso: string): string {
 }
 
 export function DocList({ docs, editSlug, editCategory }: Props) {
+  const router = useRouter();
   const [preview, setPreview] = useState<{ doc: DocumentEntry; html: string } | null>(null);
   const [loading, setLoading] = useState<string | null>(null); // slug del que está cargando
+  const [toDelete, setToDelete] = useState<DocumentEntry | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+  const [purging, setPurging] = useState<string | null>(null); // gcsPath en proceso de purga
+  const pollGen = useRef(0);
 
   async function openPreview(doc: DocumentEntry) {
     setLoading(doc.slug);
     try {
-      // Carga el HTML publicado desde el bucket vía API
       const res = await fetch(
         `/api/doc-preview?category=${encodeURIComponent(doc.category)}&slug=${encodeURIComponent(doc.slug)}`,
       );
@@ -42,6 +49,34 @@ export function DocList({ docs, editSlug, editCategory }: Props) {
     } finally {
       setLoading(null);
     }
+  }
+
+  async function confirmDelete() {
+    const doc = toDelete;
+    if (!doc) return;
+    setDeletingBusy(true);
+    const res = await deleteDocument(doc.category, doc.slug);
+    setDeletingBusy(false);
+    setToDelete(null);
+    if (!res.ok) { alert(`No se pudo eliminar: ${res.error}`); return; }
+    // Si el documento estaba abierto en el editor, salir de él.
+    if (doc.slug === editSlug && doc.category === editCategory) router.push("/documents");
+    setPurging(doc.gcsPath);
+    const gen = ++pollGen.current;
+    void waitForPurge(gen, doc.category, doc.slug);
+  }
+
+  // Espera a que el documento se purgue del índice (o se agote el tiempo) y refresca la lista.
+  async function waitForPurge(gen: number, category: string, slug: string) {
+    for (let i = 0; i < 40; i++) {
+      const r = await checkPurged(category, slug);
+      if (pollGen.current !== gen) return;
+      if (r.ok && r.purged) { setPurging(null); router.refresh(); return; }
+      await new Promise((resolve) => setTimeout(resolve, 6000));
+      if (pollGen.current !== gen) return;
+    }
+    setPurging(null);
+    router.refresh();
   }
 
   return (
@@ -56,6 +91,7 @@ export function DocList({ docs, editSlug, editCategory }: Props) {
           docs.map((doc) => {
             const active = doc.slug === editSlug && doc.category === editCategory;
             const isLoading = loading === doc.slug;
+            const isPurging = purging === doc.gcsPath;
             return (
               <div
                 key={doc.gcsPath}
@@ -67,7 +103,9 @@ export function DocList({ docs, editSlug, editCategory }: Props) {
                   {doc.price ? <span className="doc-price">${doc.price}</span> : null}
                   {doc.valid_until ? <span className="doc-until">hasta {doc.valid_until}</span> : null}
                 </div>
-                <div className="doc-item-time">{timeAgo(doc.updated)}</div>
+                <div className="doc-item-time">
+                  {isPurging ? "Eliminando del índice…" : timeAgo(doc.updated)}
+                </div>
                 <div className="doc-item-actions">
                   <Link
                     href={`/documents?edit=${doc.slug}&category=${doc.category}`}
@@ -82,6 +120,14 @@ export function DocList({ docs, editSlug, editCategory }: Props) {
                     disabled={isLoading}
                   >
                     {isLoading ? "…" : "👁 Ver"}
+                  </button>
+                  <button
+                    type="button"
+                    className="doc-action-btn doc-action-delete"
+                    onClick={() => setToDelete(doc)}
+                    disabled={isPurging}
+                  >
+                    {isPurging ? "…" : "🗑 Eliminar"}
                   </button>
                 </div>
               </div>
@@ -107,6 +153,22 @@ export function DocList({ docs, editSlug, editCategory }: Props) {
           onClose={() => setPreview(null)}
         />
       )}
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        danger
+        title="¿Eliminar este documento?"
+        message={
+          toDelete
+            ? `Se eliminará “${toDelete.title || toDelete.slug}” del bucket y del buscador del chatbot. Esta acción no se puede deshacer.`
+            : ""
+        }
+        confirmLabel="Eliminar"
+        cancelLabel="Cancelar"
+        busy={deletingBusy}
+        onConfirm={confirmDelete}
+        onCancel={() => setToDelete(null)}
+      />
     </>
   );
 }

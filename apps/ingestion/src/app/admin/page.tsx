@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Timestamp } from "firebase-admin/firestore";
 import { auth } from "@/auth";
 import { db, USERS, AUDIT_LOGS } from "@/lib/db";
+import { getOperationalMetrics } from "@/lib/metrics";
 import type { UserDoc } from "@/lib/roles";
 import { AdminClient } from "./admin-client";
 
@@ -22,9 +23,10 @@ export default async function AdminPage() {
   const session = await auth();
   if (session?.user?.role !== "ADMIN") redirect("/documents");
 
-  const [usersSnap, auditSnap] = await Promise.all([
+  const [usersSnap, auditSnap, metrics] = await Promise.all([
     db.collection(USERS).orderBy("createdAt", "asc").get(),
     db.collection(AUDIT_LOGS).orderBy("createdAt", "desc").limit(200).get(),
+    getOperationalMetrics(),
   ]);
 
   const users = usersSnap.docs.map((d) => {
@@ -58,6 +60,7 @@ export default async function AdminPage() {
         docsToday,
         totalDocs,
         totalUsers: users.filter((u) => u.active).length,
+        chatTurnsToday: metrics.chatTurnsToday,
       }}
     />
   );

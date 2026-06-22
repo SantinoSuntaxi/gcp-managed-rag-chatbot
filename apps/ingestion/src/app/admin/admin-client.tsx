@@ -27,6 +27,7 @@ interface Stats {
   docsToday: number;
   totalDocs: number;
   totalUsers: number;
+  chatTurnsToday: number;
 }
 
 interface Props {
@@ -99,8 +100,12 @@ export function AdminClient({ users, audits, stats }: Props) {
           <div className="stat-value">{stats.loginsToday}</div>
         </div>
         <div className="stat-card">
-          <div className="stat-label">Docs publicados hoy</div>
+          <div className="stat-label">Publicaciones hoy</div>
           <div className="stat-value">{stats.docsToday}</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Turnos de chat hoy</div>
+          <div className="stat-value">{stats.chatTurnsToday}</div>
         </div>
         <div className="stat-card">
           <div className="stat-label">Total publicaciones</div>

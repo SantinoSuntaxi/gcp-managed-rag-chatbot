@@ -312,3 +312,8 @@ Detectados en la auditoría de docs/código (priorizar según fase):
 - **Tests:** el núcleo ya tiene cobertura unitaria completa — `session`+`promptGuard` (security.test.ts),
   `budget` (budget.test.ts), `ratelimit` (ratelimit.test.ts) e `import` (import.test.ts). Pendiente:
   tests de **integración** del flujo SSE end-to-end y **e2e** del widget (Playwright).
+- **Auditoría de dependencias (`pnpm audit`):** **0 critical / 0 high / 0 low.** Versiones endurecidas:
+  `vitest` 4, `hono` ≥4.12.26, `next-auth` beta.31, + `pnpm.overrides` (form-data, esbuild, postcss, protobufjs).
+  **1 moderate aceptado:** `uuid` <11.1.1 (transitivo vía SDK de Google) — **no explotable** (el bug es en
+  v3/v5/v6 pasando un buffer; los SDK usan v4) y forzar `uuid` 11.x (ESM-only) rompería `gaxios` en runtime.
+  Re-evaluar cuando Google publique un `gaxios` con `uuid` parcheado.

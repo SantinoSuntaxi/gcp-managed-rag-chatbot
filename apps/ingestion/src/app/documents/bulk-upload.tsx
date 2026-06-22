@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { CATEGORIES } from "@/lib/categories";
 import { publishMarkdown, checkIndexed, type BulkItem } from "@/lib/actions/documents";
@@ -12,13 +12,16 @@ export function BulkUpload() {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [category, setCategory] = useState("general");
-  const [mode, setMode] = useState<Mode>("h2");
+  const [mode, setMode] = useState<Mode>("none");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [items, setItems] = useState<ItemState[]>([]);
+  const inFlight = useRef(false); // guarda anti doble-envío (doble-click)
 
   async function publish() {
+    if (inFlight.current) return;
     if (!file) { setError("Selecciona un archivo .md"); return; }
+    inFlight.current = true;
     setError("");
     setBusy(true);
     setItems([]);
@@ -32,6 +35,7 @@ export function BulkUpload() {
       res.items.forEach((it) => void waitItem(it));
     } finally {
       setBusy(false);
+      inFlight.current = false;
     }
   }
 
@@ -57,7 +61,8 @@ export function BulkUpload() {
       <div className="card-body bulk-body">
         <p className="hint">
           Sube un <strong>.md</strong> grande (hasta 2 MB). Lo convertimos a HTML seguro y lo
-          indexamos. Divídelo por secciones para mejor calidad del chatbot.
+          indexamos. Por defecto queda como <strong>un solo documento</strong> (Vertex lo divide en
+          chunks por dentro). Si lo re-subes, se <strong>sobrescribe</strong> (no duplica).
         </p>
 
         <div className="meta-field">
@@ -81,9 +86,9 @@ export function BulkUpload() {
         <div className="meta-field">
           <label className="label">Cómo organizarlo</label>
           <div className="bulk-modes">
-            <label className="bulk-mode"><input type="radio" name="mode" checked={mode === "h2"} onChange={() => setMode("h2")} /> Dividir por subtítulos (H2) — recomendado</label>
+            <label className="bulk-mode"><input type="radio" name="mode" checked={mode === "none"} onChange={() => setMode("none")} /> Un solo documento — recomendado</label>
+            <label className="bulk-mode"><input type="radio" name="mode" checked={mode === "h2"} onChange={() => setMode("h2")} /> Dividir por subtítulos (H2)</label>
             <label className="bulk-mode"><input type="radio" name="mode" checked={mode === "h1"} onChange={() => setMode("h1")} /> Dividir por títulos (H1)</label>
-            <label className="bulk-mode"><input type="radio" name="mode" checked={mode === "none"} onChange={() => setMode("none")} /> Un solo documento</label>
           </div>
         </div>
 

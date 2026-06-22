@@ -382,6 +382,8 @@ body {
 .alert-success { background: var(--c-success-bg); color: var(--c-success-text); border: 1px solid var(--c-success-border); }
 .alert-error   { background: var(--c-danger-bg); color: var(--c-danger-text); border: 1px solid var(--c-danger-border); }
 .alert-info    { background: var(--c-info-bg); color: var(--c-info-text); border: 1px solid var(--c-info-border); }
+.draft-banner { justify-content: space-between; margin-bottom: var(--sp-3); }
+.draft-banner-actions { display: flex; gap: var(--sp-2); flex-shrink: 0; }
 
 /* ── Divider ── */
 .divider { height: 1px; background: var(--c-border); margin: var(--sp-4) 0; }

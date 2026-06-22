@@ -193,3 +193,16 @@
 .bulk-modes { display: flex; flex-direction: column; gap: var(--sp-2); }
 .bulk-mode { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-base); color: var(--c-text); cursor: pointer; }
 .bulk-progress ul { list-style: none; display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-2); }
+
+/* ── Filtros de la lista de documentos ── */
+.docs-filters { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border-bottom: 1px solid var(--c-border); flex-shrink: 0; }
+.docs-filters .input, .docs-filters .select { font-size: var(--fs-sm); }
+
+/* ── Salud del contenido ── */
+.health-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--sp-4); }
+.health-list { list-style: none; display: flex; flex-direction: column; gap: var(--sp-2); }
+.health-item { display: flex; flex-direction: column; gap: 2px; padding-bottom: var(--sp-2); border-bottom: 1px solid var(--gray-100); }
+.health-item:last-child { border-bottom: none; }
+.health-link { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--c-text); text-decoration: none; }
+.health-link:hover { color: var(--accent-600); }
+.health-meta { font-size: var(--fs-xs); color: var(--c-text-tertiary); }

@@ -17,6 +17,39 @@ function docIdFor(category: string, slug: string): string {
   return createHash("sha1").update(`${prefix}${category}/${slug}.html`).digest("hex");
 }
 
+// docId determinista (= el de kb-sync) para cruzar el bucket con el índice desde el server.
+export function documentIdFor(category: string, slug: string): string {
+  return docIdFor(category, slug);
+}
+
+// Lista los IDs YA indexados en el Data Store con UNA sola llamada (no N), para mostrar
+// "Indexado / Pendiente" por documento en la lista. Devuelve null si no hay Vertex (local);
+// tolerante a fallos (devuelve lo que se haya juntado).
+export async function listIndexedDocIds(): Promise<Set<string> | null> {
+  if (!project || !dataStore) return null;
+  const host =
+    location === "global" ? "discoveryengine.googleapis.com" : `${location}-discoveryengine.googleapis.com`;
+  const base = `https://${host}/v1/projects/${project}/locations/${location}/collections/default_collection/dataStores/${dataStore}/branches/default_branch/documents`;
+  const ids = new Set<string>();
+  try {
+    const token = await auth.getAccessToken();
+    if (!token) return null;
+    let pageToken = "";
+    for (let i = 0; i < 10; i++) {
+      const url = `${base}?pageSize=1000${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`;
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, "x-goog-user-project": project } });
+      if (!res.ok) break;
+      const data = (await res.json()) as { documents?: { id?: string }[]; nextPageToken?: string };
+      for (const d of data.documents ?? []) if (d.id) ids.add(d.id);
+      if (!data.nextPageToken) break;
+      pageToken = data.nextPageToken;
+    }
+  } catch {
+    /* graceful */
+  }
+  return ids;
+}
+
 // Devuelve el published_at del doc TAL COMO ESTÁ en el Data Store. Comparándolo con el
 // de la publicación recién hecha, el editor sabe si ESTA versión ya quedó indexada (no
 // solo si existe una versión vieja). Mientras un import está en curso, el doc conserva el

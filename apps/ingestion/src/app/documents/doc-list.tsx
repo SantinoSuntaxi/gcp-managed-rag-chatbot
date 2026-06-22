@@ -6,10 +6,13 @@ import { useRouter } from "next/navigation";
 import { PreviewModal } from "./preview-modal";
 import { ConfirmDialog } from "./confirm-dialog";
 import { deleteDocument, checkPurged } from "@/lib/actions/documents";
+import { CATEGORIES } from "@/lib/categories";
 import type { DocumentEntry } from "@/lib/gcs";
 
+type DocRow = DocumentEntry & { indexed?: boolean | null };
+
 interface Props {
-  docs: DocumentEntry[];
+  docs: DocRow[];
   editSlug?: string;
   editCategory?: string;
 }
@@ -34,6 +37,16 @@ export function DocList({ docs, editSlug, editCategory }: Props) {
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [purging, setPurging] = useState<string | null>(null); // gcsPath en proceso de purga
   const pollGen = useRef(0);
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("");
+
+  const query = q.trim().toLowerCase();
+  const filtered = docs.filter((d) => {
+    if (cat && d.category !== cat) return false;
+    if (!query) return true;
+    const hay = `${d.title ?? ""} ${d.slug} ${d.category} ${(d.tags ?? []).join(" ")}`.toLowerCase();
+    return hay.includes(query);
+  });
 
   async function openPreview(doc: DocumentEntry) {
     setLoading(doc.slug);
@@ -81,14 +94,29 @@ export function DocList({ docs, editSlug, editCategory }: Props) {
 
   return (
     <>
+      <div className="docs-filters">
+        <input
+          className="input"
+          type="search"
+          placeholder="Buscar por título, slug o tag…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <select className="select" value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Filtrar por categoría">
+          <option value="">Todas las categorías</option>
+          {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+        </select>
+      </div>
       <div className="docs-list">
         {docs.length === 0 ? (
           <div className="docs-empty">
             <p>Sin documentos todavía.</p>
             <p>Crea el primero con el editor.</p>
           </div>
+        ) : filtered.length === 0 ? (
+          <div className="docs-empty"><p>Sin resultados.</p></div>
         ) : (
-          docs.map((doc) => {
+          filtered.map((doc) => {
             const active = doc.slug === editSlug && doc.category === editCategory;
             const isLoading = loading === doc.slug;
             const isPurging = purging === doc.gcsPath;
@@ -112,6 +140,8 @@ export function DocList({ docs, editSlug, editCategory }: Props) {
                   </div>
                   <div className="doc-item-meta">
                     <span className="badge badge-editor">{doc.category}</span>
+                    {doc.indexed === true && <span className="badge badge--success">Indexado</span>}
+                    {doc.indexed === false && <span className="badge badge--warning">Pendiente</span>}
                     {doc.price ? <span className="doc-price">${doc.price}</span> : null}
                     {doc.valid_until ? <span className="doc-until">hasta {doc.valid_until}</span> : null}
                   </div>

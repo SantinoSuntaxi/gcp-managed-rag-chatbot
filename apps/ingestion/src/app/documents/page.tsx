@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { listDocuments } from "@/lib/gcs";
+import { listIndexedDocIds, documentIdFor } from "@/lib/datastore";
 import { DocumentEditor } from "./document-editor";
 import { DocList } from "./doc-list";
 import "./docs-page.css";
@@ -12,7 +13,14 @@ export default async function DocumentsPage({
   searchParams: Promise<{ edit?: string; category?: string }>;
 }) {
   const params = await searchParams;
-  const docs = await listDocuments().catch(() => []);
+  const [docs, indexedIds] = await Promise.all([
+    listDocuments().catch(() => []),
+    listIndexedDocIds().catch(() => null),
+  ]);
+  const docsWithIndex = docs.map((d) => ({
+    ...d,
+    indexed: indexedIds === null ? null : indexedIds.has(documentIdFor(d.category, d.slug)),
+  }));
   const editingDoc = docs.find(
     (d) => d.slug === params.edit && d.category === params.category,
   ) ?? null;
@@ -33,11 +41,14 @@ export default async function DocumentsPage({
           <Link href="/documents/bulk" className="btn btn-secondary btn-sm btn-new-doc mt-2">
             ⬆ Carga masiva (MD)
           </Link>
+          <Link href="/documents/health" className="btn btn-ghost btn-sm btn-new-doc mt-2">
+            🩺 Salud del contenido
+          </Link>
         </div>
 
         {/* Lista con botones Editar + Ver (componente cliente para el modal) */}
         <DocList
-          docs={docs}
+          docs={docsWithIndex}
           editSlug={params.edit}
           editCategory={params.category}
         />

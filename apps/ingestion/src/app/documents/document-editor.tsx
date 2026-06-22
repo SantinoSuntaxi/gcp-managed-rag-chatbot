@@ -11,7 +11,7 @@ import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import CharacterCount from "@tiptap/extension-character-count";
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Toolbar } from "./toolbar";
 import { PreviewModal } from "./preview-modal";
@@ -47,9 +47,14 @@ export function DocumentEditor({ initialDoc }: Props) {
   const [selectedTemplate, setSelectedTemplate] = useState("libre");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [showPublishConfirm, setShowPublishConfirm] = useState(false);
+  const dirtyRef = useRef(false); // hay cambios sin publicar
+  const initialLoadDone = useRef(!initialDoc); // evita marcar "sucio" durante la carga inicial
+  const draftKey = `ingesta:draft:${initialDoc ? `${initialDoc.category}/${initialDoc.slug}` : "new"}`;
+  const [recoverable, setRecoverable] = useState<{ meta: DocMeta; html: string; at: string } | null>(null);
 
   // Actualiza un campo y limpia su error (feedback inmediato al corregir).
   function setField<K extends keyof DocMeta>(key: K, value: DocMeta[K]) {
+    dirtyRef.current = true;
     setMeta((m) => ({ ...m, [key]: value }));
     setErrors((e) => {
       if (!e[key as string]) return e;
@@ -83,7 +88,9 @@ export function DocumentEditor({ initialDoc }: Props) {
         const res = await loadDocument(initialDoc.category, initialDoc.slug);
         if (res.ok) e.commands.setContent(res.html);
       }
+      initialLoadDone.current = true;
     },
+    onUpdate: () => { if (initialLoadDone.current) dirtyRef.current = true; },
     editorProps: {
       // Pegar imagen con Ctrl+V / Cmd+V
       handlePaste(_view, event) {
@@ -132,6 +139,46 @@ export function DocumentEditor({ initialDoc }: Props) {
   // Mantener el ref actualizado con la función más reciente.
   uploadRef.current = handleImageUpload;
 
+  // ── Borrador local (autosave) + aviso de cambios sin guardar ──
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (raw) setRecoverable(JSON.parse(raw) as { meta: DocMeta; html: string; at: string });
+    } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (!dirtyRef.current || !editor) return;
+      try {
+        localStorage.setItem(draftKey, JSON.stringify({ meta, html: editor.getHTML(), at: new Date().toISOString() }));
+      } catch { /* ignore */ }
+    }, 4000);
+    return () => clearInterval(id);
+  }, [editor, meta, draftKey]);
+
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (dirtyRef.current) { e.preventDefault(); e.returnValue = ""; }
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
+
+  function recoverDraft() {
+    if (!recoverable || !editor) return;
+    setMeta(recoverable.meta);
+    editor.commands.setContent(recoverable.html);
+    dirtyRef.current = true;
+    setRecoverable(null);
+  }
+
+  function discardDraft() {
+    try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
+    setRecoverable(null);
+  }
+
   // 1) Valida en cliente; si hay errores los muestra y enfoca el primero. Si todo OK, pide confirmación.
   function requestPublish() {
     if (!editor) return;
@@ -160,6 +207,9 @@ export function DocumentEditor({ initialDoc }: Props) {
       if (res.fieldErrors) { setErrors(res.fieldErrors); focusFirstError(res.fieldErrors); }
       return;
     }
+    dirtyRef.current = false;
+    try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
+    setRecoverable(null);
     router.refresh();
     // Subido a GCS. Ahora esperamos a que Vertex lo indexe (async) para confirmar
     // "indexado", no solo "guardado". No hace falta re-publicar mientras tanto.
@@ -206,6 +256,15 @@ export function DocumentEditor({ initialDoc }: Props) {
 
   return (
     <div>
+      {recoverable && (
+        <div className="alert alert-info draft-banner">
+          <span>Hay un borrador sin publicar de este documento.</span>
+          <span className="draft-banner-actions">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={recoverDraft}>Recuperar</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={discardDraft}>Descartar</button>
+          </span>
+        </div>
+      )}
       {/* Plantillas */}
       <div className="editor-template-section">
         <p className="label editor-template-label">Plantilla de contenido</p>

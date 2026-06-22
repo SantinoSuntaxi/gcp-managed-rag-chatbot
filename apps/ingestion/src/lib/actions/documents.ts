@@ -7,6 +7,7 @@ import { indexedPublishedAt } from "@/lib/datastore";
 import { recordAudit } from "@/lib/audit";
 import { validateDocument, type FieldErrors } from "@/lib/validation/document-schema";
 import { injectFicha, stripFicha } from "@/lib/ficha";
+import { parseFrontMatter, mdToSafeHtml, splitByHeadings, slugify } from "@/lib/markdown";
 
 export type PublishResult =
   | { ok: true; gcsPath: string; publishedAt: string }
@@ -114,4 +115,61 @@ export async function checkPurged(category: string, slug: string): Promise<Purge
   if (!session?.user) return { ok: false, error: "no autenticado" };
   const current = await indexedPublishedAt(category, slug);
   return { ok: true, purged: current === null || current === undefined };
+}
+
+export type BulkItem = { category: string; slug: string; title: string; publishedAt: string };
+export type BulkResult = { ok: true; items: BulkItem[] } | { ok: false; error: string };
+
+export interface MarkdownInput {
+  markdown: string;
+  category: string;
+  mode: "none" | "h1" | "h2";
+  baseSlug: string;
+}
+
+// Carga masiva: front-matter → MD→HTML seguro → (opcional) dividir por H1/H2 → un saveContent
+// por sección (reusa el pipeline existente; cada sección lleva su ficha). Devuelve los items
+// para que el cliente haga polling de indexado por cada uno.
+export async function publishMarkdown(input: MarkdownInput): Promise<BulkResult> {
+  const session = await auth();
+  if (!session?.user) return { ok: false, error: "no autenticado" };
+
+  const { markdown, category, mode } = input;
+  if (typeof markdown !== "string" || markdown.trim().length === 0) return { ok: false, error: "el archivo está vacío" };
+  if (markdown.length > 2_000_000) return { ok: false, error: "archivo demasiado grande (máx 2 MB)" };
+
+  const { meta: fm, body } = parseFrontMatter(markdown);
+  const cat = fm.category && SLUG_RE.test(fm.category) ? fm.category : category;
+  if (!SLUG_RE.test(cat)) return { ok: false, error: "categoría inválida" };
+  const base = SLUG_RE.test(input.baseSlug) ? input.baseSlug : slugify(fm.slug || input.baseSlug || "documento");
+
+  const safeHtml = mdToSafeHtml(body);
+  if (!safeHtml) return { ok: false, error: "el documento no tiene contenido" };
+  const sections = splitByHeadings(safeHtml, mode, fm.title || base);
+
+  const seen = new Set<string>();
+  const items: BulkItem[] = [];
+  for (const sec of sections) {
+    let slug = sections.length === 1 ? base : `${base}--${slugify(sec.title)}`;
+    while (seen.has(slug)) slug = `${slug}-2`;
+    seen.add(slug);
+    const meta = {
+      slug,
+      title: sec.title,
+      category: cat,
+      author: session.user.email ?? undefined,
+      tags: fm.tags ? fm.tags.split(",").map((t) => t.trim()).filter(Boolean) : undefined,
+    };
+    const { publishedAt } = await saveContent(meta, injectFicha(sec.html, meta));
+    items.push({ category: cat, slug, title: sec.title, publishedAt });
+  }
+
+  await recordAudit({
+    userId: session.user.id,
+    action: "DOCUMENT_BULK_PUBLISH",
+    target: `${cat}/${base}`,
+    detail: { count: items.length, mode },
+  });
+  revalidatePath("/documents");
+  return { ok: true, items };
 }

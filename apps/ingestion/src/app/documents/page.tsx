@@ -30,6 +30,9 @@ export default async function DocumentsPage({
           <Link href="/documents" className="btn btn-primary btn-sm btn-new-doc">
             + Nuevo documento
           </Link>
+          <Link href="/documents/bulk" className="btn btn-secondary btn-sm btn-new-doc mt-2">
+            ⬆ Carga masiva (MD)
+          </Link>
         </div>
 
         {/* Lista con botones Editar + Ver (componente cliente para el modal) */}

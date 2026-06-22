@@ -15,8 +15,10 @@ import { useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Toolbar } from "./toolbar";
 import { PreviewModal } from "./preview-modal";
-import { TEMPLATES, CATEGORIES, EMPTY_META, type DocMeta } from "./templates";
+import { TEMPLATES, CATEGORIES, EMPTY_META, CUSTOM_CATEGORY_VALUE, type DocMeta } from "./templates";
 import { publishDocument, loadDocument, checkIndexed } from "@/lib/actions/documents";
+import { validateDocument, type FieldErrors } from "@/lib/validation/document-schema";
+import { ConfirmDialog } from "./confirm-dialog";
 import type { DocumentEntry } from "@/lib/gcs";
 
 interface Props {
@@ -31,7 +33,7 @@ export function DocumentEditor({ initialDoc }: Props) {
     ...EMPTY_META,
     slug: initialDoc?.slug ?? "",
     title: initialDoc?.title ?? "",
-    category: initialDoc?.category ?? "planes-internet",
+    category: initialDoc?.category ?? EMPTY_META.category,
     product: initialDoc?.product ?? "",
     tags: initialDoc?.tags?.join(", ") ?? "",
     price: initialDoc?.price ? String(initialDoc.price) : "",
@@ -43,6 +45,19 @@ export function DocumentEditor({ initialDoc }: Props) {
   const [statusMsg, setStatusMsg] = useState("");
   const [showPreview, setShowPreview] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState("libre");
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [showPublishConfirm, setShowPublishConfirm] = useState(false);
+
+  // Actualiza un campo y limpia su error (feedback inmediato al corregir).
+  function setField<K extends keyof DocMeta>(key: K, value: DocMeta[K]) {
+    setMeta((m) => ({ ...m, [key]: value }));
+    setErrors((e) => {
+      if (!e[key as string]) return e;
+      const next = { ...e };
+      delete next[key as string];
+      return next;
+    });
+  }
 
   // Ref para que editorProps pueda llamar a handleImageUpload sin dependencia circular.
   const uploadRef = useRef<((f: File) => Promise<void>) | null>(null);
@@ -117,28 +132,49 @@ export function DocumentEditor({ initialDoc }: Props) {
   // Mantener el ref actualizado con la función más reciente.
   uploadRef.current = handleImageUpload;
 
-  async function publish() {
+  // 1) Valida en cliente; si hay errores los muestra y enfoca el primero. Si todo OK, pide confirmación.
+  function requestPublish() {
     if (!editor) return;
-    if (!meta.slug || !meta.title) {
-      setStatus("error");
-      setStatusMsg("El slug y el título son obligatorios");
+    const result = validateDocument({ ...meta, html: editor.getHTML() });
+    if (!result.ok) {
+      setErrors(result.fieldErrors);
+      setStatus("idle");
+      setStatusMsg("");
+      focusFirstError(result.fieldErrors);
       return;
     }
+    setErrors({});
+    setShowPublishConfirm(true);
+  }
+
+  // 2) Confirmado: publica de verdad y arranca la espera de indexado.
+  async function doPublish() {
+    setShowPublishConfirm(false);
+    if (!editor) return;
     setStatus("saving");
     setStatusMsg("Publicando en el bucket…");
     const res = await publishDocument({ ...meta, html: editor.getHTML() });
     if (!res.ok) {
       setStatus("error");
-      setStatusMsg(`Error: ${res.error}`);
+      setStatusMsg(res.error);
+      if (res.fieldErrors) { setErrors(res.fieldErrors); focusFirstError(res.fieldErrors); }
       return;
     }
     router.refresh();
     // Subido a GCS. Ahora esperamos a que Vertex lo indexe (async) para confirmar
     // "indexado", no solo "guardado". No hace falta re-publicar mientras tanto.
     setStatus("indexing");
-    setStatusMsg("✓ Subido. Indexando en el buscador… (no re-publiques)");
+    setStatusMsg("Subido. Indexando en el buscador… (no re-publiques)");
     const gen = ++pollGen.current;
     void waitForIndex(gen, meta.category, meta.slug, res.publishedAt);
+  }
+
+  // Enfoca el primer campo con error para que el usuario sepa dónde corregir.
+  function focusFirstError(fe: FieldErrors) {
+    const idByField: Record<string, string> = { title: "ed-title", slug: "ed-slug", category: "ed-cat", price: "ed-price" };
+    for (const f of ["title", "slug", "category", "price"]) {
+      if (fe[f]?.length) { document.getElementById(idByField[f])?.focus(); return; }
+    }
   }
 
   // Consulta el Data Store hasta que ESTA versión publicada quede indexada (o se agote el tiempo).
@@ -166,6 +202,7 @@ export function DocumentEditor({ initialDoc }: Props) {
 
   const wordCount = editor?.storage.characterCount?.words() ?? 0;
   const charCount = editor?.storage.characterCount?.characters() ?? 0;
+  const isCustomCategory = !CATEGORIES.some((c) => c.value === meta.category);
 
   return (
     <div>
@@ -188,58 +225,69 @@ export function DocumentEditor({ initialDoc }: Props) {
 
       {/* Metadata */}
       <div className="meta-grid editor-meta-section">
-        <div className="meta-field">
+        <div className={`meta-field${errors.title ? " meta-field-error" : ""}`}>
           <label className="label" htmlFor="ed-title">Título *</label>
-          <input id="ed-title" className="input" placeholder="Plan Fibra 100 Mbps" value={meta.title}
-            onChange={(e) => setMeta({ ...meta, title: e.target.value })} />
+          <input id="ed-title" className={`input${errors.title ? " input-error" : ""}`} placeholder="Ej. Plan Hogar 100"
+            value={meta.title} onChange={(e) => setField("title", e.target.value)} />
+          {errors.title && <p className="field-error">{errors.title[0]}</p>}
         </div>
-        <div className="meta-field">
+        <div className={`meta-field${errors.slug ? " meta-field-error" : ""}`}>
           <label className="label" htmlFor="ed-slug">Slug * (ID único)</label>
-          <input id="ed-slug" className="input" placeholder="fibra-100-julio-2026" value={meta.slug}
-            onChange={(e) => setMeta({ ...meta, slug: e.target.value.toLowerCase().replace(/\s+/g, "-") })} />
+          <input id="ed-slug" className={`input${errors.slug ? " input-error" : ""}`} placeholder="plan-hogar-100"
+            value={meta.slug} onChange={(e) => setField("slug", e.target.value.toLowerCase().replace(/\s+/g, "-"))} />
+          {errors.slug && <p className="field-error">{errors.slug[0]}</p>}
         </div>
-        <div className="meta-field">
+        <div className={`meta-field${errors.category ? " meta-field-error" : ""}`}>
           <label className="label" htmlFor="ed-cat">Categoría *</label>
-          <select id="ed-cat" className="select" value={meta.category}
-            onChange={(e) => setMeta({ ...meta, category: e.target.value })}>
+          <select id="ed-cat" className={`select${errors.category ? " select-error" : ""}`}
+            value={isCustomCategory ? CUSTOM_CATEGORY_VALUE : meta.category}
+            onChange={(e) => setField("category", e.target.value === CUSTOM_CATEGORY_VALUE ? "" : e.target.value)}>
             {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            <option value={CUSTOM_CATEGORY_VALUE}>+ Categoría personalizada…</option>
           </select>
+          {isCustomCategory && (
+            <input className={`input mt-2${errors.category ? " input-error" : ""}`} placeholder="mi-categoria"
+              aria-label="Nombre de la categoría personalizada"
+              value={meta.category} onChange={(e) => setField("category", e.target.value.toLowerCase().replace(/\s+/g, "-"))} />
+          )}
+          {errors.category && <p className="field-error">{errors.category[0]}</p>}
         </div>
         <div className="meta-field">
-          <label className="label" htmlFor="ed-prod">Producto</label>
-          <input id="ed-prod" className="input" placeholder="internet / tv / telefonía" value={meta.product}
-            onChange={(e) => setMeta({ ...meta, product: e.target.value })} />
+          <label className="label" htmlFor="ed-prod">Producto / Línea</label>
+          <input id="ed-prod" className="input" placeholder="Ej. internet, software, consultoría" value={meta.product}
+            onChange={(e) => setField("product", e.target.value)} />
         </div>
-        <div className="meta-field">
+        <div className={`meta-field${errors.price ? " meta-field-error" : ""}`}>
           <label className="label" htmlFor="ed-price">Precio</label>
           <div className="meta-field-row">
-            <input id="ed-price" className="input" type="number" placeholder="35.00" value={meta.price}
-              onChange={(e) => setMeta({ ...meta, price: e.target.value })} />
+            <input id="ed-price" className={`input${errors.price ? " input-error" : ""}`} type="number" placeholder="35.00"
+              value={meta.price} onChange={(e) => setField("price", e.target.value)} />
             <select
               className="select select-currency"
               title="Moneda"
               aria-label="Moneda"
               value={meta.currency}
-              onChange={(e) => setMeta({ ...meta, currency: e.target.value })}
+              onChange={(e) => setField("currency", e.target.value)}
             >
               <option value="USD">USD</option>
             </select>
           </div>
+          {errors.price && <p className="field-error">{errors.price[0]}</p>}
         </div>
         <div className="meta-field">
-          <label className="label" htmlFor="ed-tags">Tags (separados por coma)</label>
-          <input id="ed-tags" className="input" placeholder="fibra, hogar, 100mbps" value={meta.tags}
-            onChange={(e) => setMeta({ ...meta, tags: e.target.value })} />
+          <label className="label" htmlFor="ed-tags">Etiquetas (separadas por coma)</label>
+          <input id="ed-tags" className="input" placeholder="hogar, premium, 2026" value={meta.tags}
+            onChange={(e) => setField("tags", e.target.value)} />
         </div>
         <div className="meta-field">
           <label className="label" htmlFor="ed-from">Válido desde</label>
           <input id="ed-from" className="input" type="date" value={meta.valid_from}
-            onChange={(e) => setMeta({ ...meta, valid_from: e.target.value })} />
+            onChange={(e) => setField("valid_from", e.target.value)} />
         </div>
         <div className="meta-field">
           <label className="label" htmlFor="ed-to">Válido hasta</label>
           <input id="ed-to" className="input" type="date" value={meta.valid_until}
-            onChange={(e) => setMeta({ ...meta, valid_until: e.target.value })} />
+            onChange={(e) => setField("valid_until", e.target.value)} />
         </div>
       </div>
 
@@ -260,13 +308,25 @@ export function DocumentEditor({ initialDoc }: Props) {
             👁 Vista previa
           </button>
           <button type="button" className="btn btn-primary"
-            disabled={status === "saving"} onClick={publish}>
-            {status === "saving" ? "Publicando…" : "Publicar en bucket"}
+            disabled={status === "saving" || status === "indexing"} onClick={requestPublish}>
+            {status === "saving" ? "Publicando…" : "Publicar e indexar"}
           </button>
         </div>
         {statusMsg && (
-          <span className={`editor-status editor-status-${status === "saved" || status === "indexed" ? "saved" : status === "error" ? "error" : "saving"}`}>
-            {statusMsg}
+          <span
+            className="state-pill"
+            data-state={
+              status === "saving" ? "guardando" :
+              status === "indexing" ? "indexando" :
+              status === "indexed" ? "indexado" :
+              status === "saved" ? "guardado" :
+              status === "error" ? "error" : "idle"
+            }
+            role="status"
+            aria-live="polite"
+          >
+            <span className="state-dot" />
+            <span className="state-label">{statusMsg}</span>
           </span>
         )}
       </div>
@@ -287,6 +347,16 @@ export function DocumentEditor({ initialDoc }: Props) {
           onClose={() => setShowPreview(false)}
         />
       )}
+
+      <ConfirmDialog
+        open={showPublishConfirm}
+        title="¿Publicar e indexar este documento?"
+        message={`Se publicará “${meta.title || meta.slug || "el documento"}” y se enviará al buscador del chatbot. Podrás editarlo o eliminarlo después.`}
+        confirmLabel="Publicar"
+        cancelLabel="Cancelar"
+        onConfirm={doPublish}
+        onCancel={() => setShowPublishConfirm(false)}
+      />
     </div>
   );
 }

@@ -1,35 +1,26 @@
 "use server";
 
-import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { saveContent, getDocumentHtml } from "@/lib/gcs";
 import { indexedPublishedAt } from "@/lib/datastore";
 import { recordAudit } from "@/lib/audit";
+import { validateDocument, type FieldErrors } from "@/lib/validation/document-schema";
 
-const schema = z.object({
-  slug: z.string().regex(/^[a-z0-9-]+$/, "usa minúsculas, números y guiones"),
-  title: z.string().min(1),
-  category: z.string().regex(/^[a-z0-9-]+$/),
-  product: z.string().optional(),
-  tags: z.string().optional(),    // comma-separated string del input
-  price: z.string().optional(),
-  currency: z.string().default("USD"),
-  valid_from: z.string().optional(),
-  valid_until: z.string().optional(),
-  html: z.string().min(1),
-});
-
-export type PublishResult = { ok: true; gcsPath: string; publishedAt: string } | { ok: false; error: string };
+export type PublishResult =
+  | { ok: true; gcsPath: string; publishedAt: string }
+  | { ok: false; error: string; fieldErrors?: FieldErrors };
 
 export async function publishDocument(input: unknown): Promise<PublishResult> {
   const session = await auth();
   if (!session?.user) return { ok: false, error: "no autenticado" };
 
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "datos inválidos" };
+  const result = validateDocument(input);
+  if (!result.ok) {
+    return { ok: false, error: "Revisa los campos marcados.", fieldErrors: result.fieldErrors };
+  }
 
-  const { html, price, tags, ...rest } = parsed.data;
+  const { html, price, tags, ...rest } = result.data;
   const meta = {
     ...rest,
     author: session.user.email ?? undefined,

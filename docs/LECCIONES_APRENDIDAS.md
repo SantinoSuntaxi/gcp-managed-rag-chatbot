@@ -213,6 +213,46 @@ y un mensaje real al chat-bff GENERA (no no-match). Si el handler no auto-apunta
 residual a automatizar/documentar.
 **Fase/Tarea:** Fase 3 (que el bot responda) — el candado final del RAG.
 
+## 2026-06-22 — El diseño de seguridad era sólido, pero el ESTADO DESPLEGADO no
+**Contexto:** Auditoría de seguridad multi-agente (9 dimensiones, verificación adversarial).
+**Qué aprendí:** El código del núcleo (sesión HMAC, orden de defensas, bcrypt, fail-closed de
+budget) estaba bien. Los 2 hallazgos ALTOS no eran del código "bonito" sino de la frontera:
+(1) la sanitización XSS existía para la carga de Markdown pero **NO** para la ruta del editor
+TipTap (`publishDocument` guardaba el HTML del cliente tal cual → XSS almacenado + inyección
+indirecta al RAG); (2) con `deploy_edge=false` el BFF y el panel interno quedaban con `allUsers`
+y sin Cloud Armor, volviendo el rate-limit por IP evadible (XFF falsificable) → DoS de costos.
+**Cómo lo aplico:** (a) El **servidor es la frontera de confianza**: sanear SIEMPRE el HTML del
+editor server-side, no confiar en que el cliente mande HTML seguro; sanear también al renderizar
+(defensa en profundidad para documentos viejos). (b) Que un control "exista en el repo" (Cloud
+Armor en `network.tf`, sanitize en Markdown) **no implica que esté activo en la ruta/fase
+desplegada** — auditar el estado vivo, no solo el código. (c) Los errores de la API que cobra
+deben **reembolsar** el presupuesto (BUDGET-1), o forzar errores agota el cupo global de todos.
+**Fase/Tarea:** Fase 4 (seguridad y despliegue). (remediación aplicada en código).
+
+## 2026-06-22 — Borrar del bucket NO purgaba el data store: DOS bugs encadenados
+**Contexto:** Al eliminar un documento en la app, se borraba de GCS pero seguía indexado en
+Vertex AI Search y el bot lo seguía respondiendo.
+**Qué aprendí (dos causas independientes):**
+1. **`purgeDocuments` NO soporta filtrar por `id`.** El código purgaba con
+   `purgeDocuments({ filter: 'id: ANY("<docId>")' })` → la API responde
+   `400 INVALID_ARGUMENT: "Unsupported field in the filter query id"`. Para borrar UN
+   documento por id hay que usar `deleteDocument({ name: '<parent>/documents/<docId>' })`
+   (idempotente: tolerar NOT_FOUND/gRPC 5).
+2. **Con SOFT-DELETE en el bucket, GCS no publica `OBJECT_DELETE`** en un `rm` normal (el
+   objeto pasa a soft-deleted, no a borrado permanente). Lo verifiqué con una subscription
+   temporal escuchando el topic de borrado: al hacer `rm`, **no llega ningún mensaje**. Por
+   eso el trigger Eventarc de borrado nunca disparaba (aunque trigger+notificación+OIDC
+   estaban bien). El finalize sí funciona porque OBJECT_FINALIZE no se ve afectado.
+**Cómo lo aplico:** (a) Para purgar un doc del data store: `deleteDocument`, nunca
+`purgeDocuments` con filtro `id`. (b) No depender del `OBJECT_DELETE` de GCS para la purga si
+el bucket tiene soft-delete; en su lugar, que la app que borra **llame directo y autenticado
+(OIDC)** a kb-sync para disparar la purga (Opción A: `ingestion@` con `run.invoker` sobre
+kb-sync; token del metadata server con `audience=<url kb-sync>`). En GCP se pinga solo el
+DELETE (Eventarc ya cubre el FINALIZE → evita doble import); en local, todo. (c) Verificar
+end-to-end de verdad: un E2E reveló el 2º bug que el unit test no podía ver.
+**Fase/Tarea:** Fase 3/4 (pipeline RAG + despliegue). Fijado en kb-sync `vertex.ts` y
+`apps/ingestion/src/lib/gcs.ts`.
+
 <!-- Próximas entradas: control de costos en Conversational Agents, latencia GCP
      hacia Ecuador, sorpresas de Eventarc/idempotencia, tuning de grounding en CX,
      uso de modelos de Claude por tipo de tarea, etc. -->

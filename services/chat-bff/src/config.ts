@@ -34,13 +34,17 @@ export type Config = z.infer<typeof schema>;
 
 export const config: Config = schema.parse(process.env);
 
-// Hardening: en producción (gcp) NO se permite arrancar con un secreto débil o de dev.
-// Evita desplegar con la firma de sesión por defecto (que permitiría falsificar sesiones).
+// Hardening (CRYPTO-2): en CUALQUIER entorno de producción NO se permite arrancar con un
+// secreto débil o de dev — antes solo se exigía con APP_MODE=gcp, dejando un hueco si se
+// desplegaba con NODE_ENV=production pero APP_MODE!=gcp. Evita firmar sesiones con una
+// clave por defecto (que permitiría falsificarlas). El dev local (NODE_ENV!=production y
+// APP_MODE=local) sigue aceptando la clave del .env.example.
 const WEAK_KEYS = ["dev-only-change-me", "dev-only-change-me-aaaaaaaaaaaa", "dev-secret-cambia-esto-min-32-chars-aaaa"];
-if (config.APP_MODE === "gcp") {
+const isProd = config.APP_MODE === "gcp" || process.env.NODE_ENV === "production";
+if (isProd) {
   if (config.SESSION_SIGNING_KEY.length < 32 || WEAK_KEYS.includes(config.SESSION_SIGNING_KEY)) {
     throw new Error(
-      "Seguridad: en APP_MODE=gcp, SESSION_SIGNING_KEY debe ser fuerte (>=32 chars, no un valor de dev). " +
+      "Seguridad: en producción, SESSION_SIGNING_KEY debe ser fuerte (>=32 chars, no un valor de dev). " +
         "Genera uno con `openssl rand -base64 32` y guárdalo en Secret Manager.",
     );
   }

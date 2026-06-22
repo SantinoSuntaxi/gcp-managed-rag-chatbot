@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { classifyEvent, documentIdFor, metaPathFor, buildJsonlLine } from "../src/import.js";
+import { classifyEvent, documentIdFor, metaPathFor, buildJsonlLine, sanitizeStructData } from "../src/import.js";
 
 const PREFIX = "content/";
 
@@ -53,5 +53,44 @@ describe("buildJsonlLine", () => {
     expect(parsed.structData.title).toBe("Fibra 100");
     expect(parsed.structData.price).toBe(35);
     expect(parsed.content).toEqual({ mimeType: "text/html", uri: "gs://bk/content/planes/fibra.html" });
+  });
+
+  it("filtra structData a la allow-list (KBSYNC-1: descarta claves no permitidas)", () => {
+    const line = buildJsonlLine("doc1", "gs://bk/content/x.html", {
+      title: "Plan",
+      price: 35,
+      __proto__hack: "x",
+      huge: "y".repeat(5000),
+      evilHtml: "<script>alert(1)</script>",
+    } as Record<string, unknown>);
+    const parsed = JSON.parse(line);
+    expect(parsed.structData.title).toBe("Plan");
+    expect(parsed.structData.price).toBe(35);
+    expect(parsed.structData.evilHtml).toBeUndefined(); // clave fuera de la allow-list
+    expect(parsed.structData.huge).toBeUndefined();
+  });
+});
+
+describe("sanitizeStructData (KBSYNC-1)", () => {
+  it("conserva solo claves permitidas y acota tipos/tamaños", () => {
+    const out = sanitizeStructData({
+      slug: "fibra",
+      title: "x".repeat(5000),
+      price: 35,
+      currency: "USD",
+      tags: ["a", 1, "b", { x: 1 }],
+      bogus: "no",
+      nested: { a: 1 },
+    } as Record<string, unknown>);
+    expect(Object.keys(out).sort()).toEqual(["currency", "price", "slug", "tags", "title"]);
+    expect((out.title as string).length).toBe(2000); // string acotado
+    expect(out.tags).toEqual(["a", "b"]); // solo strings del array
+    expect(out.bogus).toBeUndefined();
+    expect(out.nested).toBeUndefined();
+  });
+
+  it("ignora números no finitos y valores null/undefined", () => {
+    const out = sanitizeStructData({ price: Infinity, slug: null, title: undefined } as Record<string, unknown>);
+    expect(out).toEqual({});
   });
 });

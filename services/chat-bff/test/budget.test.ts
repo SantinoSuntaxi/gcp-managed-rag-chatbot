@@ -46,4 +46,24 @@ describe("budget — kill-switch de costo", () => {
     const otherDay = await budget.consumeTurn(db, "e", "2026-06-22"); // otro doc global → permitido
     expect(otherDay.allowed).toBe(true);
   });
+
+  it("refundTurn devuelve el turno al contador global (BUDGET-1)", async () => {
+    const db = makeFakeDb();
+    await budget.consumeTurn(db, "a", "d"); // global=1
+    await budget.consumeTurn(db, "b", "d"); // global=2
+    expect((await budget.consumeTurn(db, "c", "d")).allowed).toBe(true); // global=3 (tope, permitido)
+
+    // El turno de "c" falla en el stream antes de producir salida → se devuelve.
+    await budget.refundTurn(db, "c", "d"); // global 3→2
+
+    // Hay cupo de nuevo: sin el refund, "e" sería el 4º y quedaría bloqueado.
+    expect((await budget.consumeTurn(db, "e", "d")).allowed).toBe(true); // global 2→3
+    expect((await budget.consumeTurn(db, "f", "d")).allowed).toBe(false); // global 3→4 > 3
+  });
+
+  it("refundTurn nunca baja el contador de 0", async () => {
+    const db = makeFakeDb();
+    await budget.refundTurn(db, "nuevo", "d"); // no había nada que devolver
+    expect((await budget.consumeTurn(db, "nuevo", "d")).allowed).toBe(true); // parte de 1, no de -1
+  });
 });

@@ -12,6 +12,9 @@ import { makeVertexImporter, type VertexImporter } from "./vertex.js";
 
 const MODE = process.env.APP_MODE ?? "local";
 const PREFIX = process.env.INGESTION_GCS_PREFIX ?? "content/";
+// KBSYNC-1: si se configura, solo se aceptan eventos del bucket de ingesta esperado
+// (kb-sync no debe confiar en el `bucket` arbitrario del CloudEvent para leer/importar).
+const INGESTION_BUCKET = process.env.KB_BUCKET ?? process.env.INGESTION_BUCKET ?? "";
 
 function makeImporter(): VertexImporter {
   if (MODE === "gcp") return makeVertexImporter();
@@ -39,6 +42,12 @@ app.post("/", async (c) => {
   const kind: GcsEventKind = ceType.includes("deleted") ? "deleted" : "finalized";
   const { bucket, name } = ce as { bucket: string; name: string };
 
+  // KBSYNC-1: rechaza eventos de un bucket distinto al de ingesta (si está configurado).
+  if (INGESTION_BUCKET && bucket !== INGESTION_BUCKET) {
+    console.warn(`[kb-sync] bucket inesperado, evento rechazado: ${bucket}`);
+    return c.json({ error: "unexpected_bucket" }, 403);
+  }
+
   const decision = classifyEvent(name, kind, PREFIX);
   if (decision.action === "skip") {
     console.log(`[kb-sync] skip (${decision.reason}): ${name}`);
@@ -60,7 +69,10 @@ app.post("/", async (c) => {
     return c.json({ ok: true, action: "imported", docId });
   } catch (err) {
     // 5xx → Eventarc reintenta con backoff. Tras N fallos → dead-letter (Fase 4).
-    console.error("[kb-sync] sync failed", err);
+    // LOG-2: se loguean campos ACOTADOS (no el objeto de error completo, que arrastraría
+    // URIs gs:// y detalle operativo del data store, útil para reconocimiento).
+    const e = err as { code?: unknown; message?: unknown };
+    console.error(`[kb-sync] sync failed docId=${docId} code=${String(e?.code ?? "")} msg=${String(e?.message ?? "")}`);
     return c.json({ error: "sync_failed" }, 500);
   }
 });

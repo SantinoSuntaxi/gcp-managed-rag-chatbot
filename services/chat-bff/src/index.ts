@@ -7,17 +7,19 @@ import { config } from "./config.js";
 import { db } from "./db.js";
 import { issueSession, verifySession } from "./session.js";
 import { checkRateLimit } from "./ratelimit.js";
-import { consumeTurn } from "./budget.js";
+import { consumeTurn, refundTurn } from "./budget.js";
 import { inspectUserMessage } from "./promptGuard.js";
 import { makeAgentClient } from "./dialogflow.js";
 
 const agent = makeAgentClient();
 const app = new Hono();
 
-// Endurecimiento: evita que el navegador interprete respuestas con un tipo distinto.
+// Endurecimiento: nosniff evita que el navegador adivine el tipo; HSTS (HDR-2) fuerza
+// HTTPS en conexiones futuras (Cloud Run ya sirve solo TLS).
 app.use("*", async (c, next) => {
   await next();
   c.header("X-Content-Type-Options", "nosniff");
+  c.header("Strict-Transport-Security", "max-age=63072000; includeSubDomains");
 });
 
 // CORS: el navegador bloquea el fetch del widget (otro origen) sin estas cabeceras.
@@ -71,24 +73,57 @@ app.post("/chat", async (c) => {
 
   const ip = clientIp(c.req.raw.headers);
   const t = now();
-  const ipRl = await checkRateLimit(db, `ip:${ip}`, config.RATE_LIMIT_PER_IP_PER_MIN, t);
-  const sidRl = await checkRateLimit(db, `sid:${session.sid}`, config.RATE_LIMIT_PER_SESSION_PER_MIN, t);
+
+  // RACE-1: si Firestore aborta la transacción bajo contención (justo en un pico/ataque),
+  // se falla CERRADO (503), no con un 500 que invitaría al cliente a reintentar y amplificar.
+  let ipRl, sidRl;
+  try {
+    ipRl = await checkRateLimit(db, `ip:${ip}`, config.RATE_LIMIT_PER_IP_PER_MIN, t);
+    sidRl = await checkRateLimit(db, `sid:${session.sid}`, config.RATE_LIMIT_PER_SESSION_PER_MIN, t);
+  } catch (err) {
+    console.error("[chat] rate-limit no disponible", err);
+    return c.json({ error: "service_unavailable" }, 503);
+  }
   if (!ipRl.allowed || !sidRl.allowed) return c.json({ error: "rate_limited" }, 429);
 
   const guard = inspectUserMessage(message);
   if (!guard.ok) return c.json({ error: "rejected", reason: guard.reason }, 422);
 
-  const budget = await consumeTurn(db, session.sid, dayKey());
+  const day = dayKey();
+  let budget;
+  try {
+    budget = await consumeTurn(db, session.sid, day);
+  } catch (err) {
+    console.error("[chat] budget no disponible", err);
+    return c.json({ error: "service_unavailable" }, 503);
+  }
   if (!budget.allowed) return c.json({ error: "budget_exceeded", reason: budget.reason }, 429);
 
   // Recién aquí incurrimos en costo.
-  return streamSSE(c, async (stream) => {
-    for await (const chunk of agent.streamReply(session.sid, message)) {
-      await stream.writeSSE({ data: chunk });
-    }
-    await stream.writeSSE({ event: "done", data: "" });
-    // TODO(T-501): auditar el turno a BigQuery (sin PII): sid hash, latencia, citas.
-  });
+  return streamSSE(
+    c,
+    async (stream) => {
+      let produced = false;
+      try {
+        for await (const chunk of agent.streamReply(session.sid, message)) {
+          produced = true;
+          await stream.writeSSE({ data: chunk });
+        }
+        await stream.writeSSE({ event: "done", data: "" });
+        // TODO(T-501): auditar el turno a BigQuery (sin PII): sid hash, latencia, citas.
+      } catch (err) {
+        console.error("[chat] fallo del agente durante el stream", err);
+        // BUDGET-1: si el agente falló ANTES de producir salida, devolver el turno al
+        // presupuesto (un error no debe descontar del cupo diario global de la empresa).
+        if (!produced) await refundTurn(db, session.sid, day).catch(() => {});
+        await stream.writeSSE({ event: "error", data: "upstream_error" });
+      }
+    },
+    async (err, stream) => {
+      console.error("[chat] error de stream SSE", err);
+      await stream.writeSSE({ event: "error", data: "stream_error" });
+    },
+  );
 });
 
 const port = config.BFF_PORT;

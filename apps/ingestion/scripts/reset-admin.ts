@@ -10,7 +10,12 @@ const db = getFirestore();
 
 async function main() {
   const email = (process.env.ADMIN_EMAIL ?? "admin@telco.local").toLowerCase().trim();
-  const password = process.env.ADMIN_PASSWORD ?? "Admin12345!";
+  // SEC-2: sin contraseña por defecto; LOG-1: nunca se imprime la contraseña en claro.
+  const password = process.env.ADMIN_PASSWORD;
+  if (!password) {
+    console.error("[reset] ADMIN_PASSWORD no está definido. Aborta (no se reescribe el admin con clave por defecto).");
+    process.exit(1);
+  }
 
   const ref = db.collection("users").doc(email);
   const snap = await ref.get();
@@ -19,11 +24,11 @@ async function main() {
   if (snap.exists) {
     const data = snap.data()!;
     const matches = data.passwordHash ? await bcrypt.compare(password, data.passwordHash) : false;
-    console.log(`[reset] ¿la contraseña '${password}' coincide con el hash actual? ${matches}`);
+    console.log(`[reset] ¿la contraseña de ADMIN_PASSWORD coincide con el hash actual? ${matches}`);
     console.log(`[reset] active=${data.active}  role=${data.role}`);
   }
 
-  // Reescribe siempre, con hash fresco de la contraseña conocida.
+  // Reescribe siempre, con hash fresco de la contraseña de ADMIN_PASSWORD.
   await ref.set({
     email,
     name: "Administrador",
@@ -32,7 +37,7 @@ async function main() {
     active: true,
     createdAt: new Date(),
   });
-  console.log(`[reset] ✅ admin reescrito con contraseña '${password}' (rol ADMIN, activo)`);
+  console.log(`[reset] ✅ admin reescrito (rol ADMIN, activo). Contraseña tomada de ADMIN_PASSWORD.`);
 }
 
 main().catch((e) => { console.error("[reset] error", e); process.exit(1); }).then(() => process.exit(0));

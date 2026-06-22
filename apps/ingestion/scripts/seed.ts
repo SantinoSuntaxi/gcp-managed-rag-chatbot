@@ -11,7 +11,13 @@ const db = getFirestore();
 
 async function main() {
   const email = (process.env.ADMIN_EMAIL ?? "admin@telco.local").toLowerCase().trim();
-  const password = process.env.ADMIN_PASSWORD ?? "Admin12345!";
+  // SEC-2: sin contraseña por defecto. Si no se define ADMIN_PASSWORD, abortar (fail-fast)
+  // en vez de crear un admin con una credencial pública del repo.
+  const password = process.env.ADMIN_PASSWORD;
+  if (!password) {
+    console.error("[seed] ADMIN_PASSWORD no está definido. Aborta (no se crea admin con clave por defecto).");
+    process.exit(1);
+  }
 
   const ref = db.collection("users").doc(email);
   if ((await ref.get()).exists) {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseFrontMatter, mdToSafeHtml, splitByHeadings, slugify } from "../src/lib/markdown";
+import { parseFrontMatter, mdToSafeHtml, sanitizeEditorHtml, splitByHeadings, slugify } from "../src/lib/markdown";
 
 describe("markdown", () => {
   it("parseFrontMatter extrae meta y separa el body", () => {
@@ -42,5 +42,40 @@ describe("markdown", () => {
   it("slugify normaliza acentos y caracteres especiales", () => {
     expect(slugify("Categoría Promoción")).toBe("categoria-promocion");
     expect(slugify("  ¡Hola, Mundo!  ")).toBe("hola-mundo");
+  });
+});
+
+describe("sanitizeEditorHtml (XSS-1 — frontera de confianza del servidor)", () => {
+  it("elimina <script>, manejadores on*= y href javascript:", () => {
+    const dirty =
+      '<p>ok</p><script>alert(1)</script><img src=x onerror="alert(1)"><a href="javascript:alert(1)">x</a>';
+    const safe = sanitizeEditorHtml(dirty);
+    expect(safe).toContain("<p>ok</p>");
+    expect(safe).not.toContain("<script");
+    expect(safe).not.toContain("onerror");
+    expect(safe).not.toContain("javascript:");
+  });
+
+  it("conserva el formato legítimo del editor (encabezados, listas, tablas, negritas)", () => {
+    const html =
+      "<h2>Plan</h2><p><strong>Precio</strong></p><ul><li>a</li></ul><table><tr><td>1</td></tr></table>";
+    const safe = sanitizeEditorHtml(html);
+    expect(safe).toContain("<h2>Plan</h2>");
+    expect(safe).toContain("<strong>Precio</strong>");
+    expect(safe).toContain("<li>a</li>");
+    expect(safe).toContain("<td>1</td>");
+  });
+
+  it("permite <img> http/https del proxy pero NO data: (SVG/HTML embebido)", () => {
+    const proxied = sanitizeEditorHtml('<img src="https://app/api/images/images/x.png" alt="ok">');
+    expect(proxied).toContain("<img");
+    expect(proxied).toContain("https://app/api/images/images/x.png");
+
+    const dataUri = sanitizeEditorHtml('<img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=">');
+    expect(dataUri).not.toContain("data:");
+  });
+
+  it("un payload puramente malicioso queda vacío (publishDocument lo rechaza)", () => {
+    expect(sanitizeEditorHtml("<script>alert(1)</script>")).toBe("");
   });
 });

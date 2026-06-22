@@ -34,8 +34,32 @@ export function metaPathFor(htmlPath: string): string {
   return htmlPath.replace(/\.html$/, ".meta.json");
 }
 
+// KBSYNC-1: el .meta.json lo escribe la app de ingesta, pero kb-sync NO debe confiar
+// ciegamente en su contenido como structData de Vertex. Se filtra a una allow-list de
+// claves con tipos simples (string/number/string[]) y se acotan tamaños, descartando todo
+// lo demás. Defensa en profundidad ante metadata arbitraria/inflada si el IAM del bucket
+// se relajara o un objeto se escribiera por otra vía.
+const ALLOWED_META_KEYS = [
+  "slug", "title", "category", "product", "tags",
+  "price", "currency", "valid_from", "valid_until", "author", "published_at",
+];
+
+export function sanitizeStructData(meta: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of ALLOWED_META_KEYS) {
+    const v = meta[key];
+    if (v === undefined || v === null) continue;
+    if (typeof v === "string") out[key] = v.slice(0, 2000);
+    else if (typeof v === "number" && Number.isFinite(v)) out[key] = v;
+    else if (Array.isArray(v)) {
+      out[key] = v.filter((x) => typeof x === "string").slice(0, 50).map((x) => (x as string).slice(0, 200));
+    }
+  }
+  return out;
+}
+
 // Construye la línea JSONL que Vertex AI Search ingiere (dataSchema: "document").
-// structData = metadata filtrable (categoría, precio, vigencia...).
+// structData = metadata filtrable YA saneada (categoría, precio, vigencia...).
 // content.uri = el HTML real en GCS, que Vertex descarga, chunkea e indexa.
 export function buildJsonlLine(
   docId: string,
@@ -44,7 +68,7 @@ export function buildJsonlLine(
 ): string {
   return JSON.stringify({
     id: docId,
-    structData,
+    structData: sanitizeStructData(structData),
     content: { mimeType: "text/html", uri: gcsUri },
   });
 }

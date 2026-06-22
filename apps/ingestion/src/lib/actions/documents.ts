@@ -7,7 +7,7 @@ import { indexedPublishedAt } from "@/lib/datastore";
 import { recordAudit } from "@/lib/audit";
 import { validateDocument, type FieldErrors } from "@/lib/validation/document-schema";
 import { injectFicha, stripFicha } from "@/lib/ficha";
-import { parseFrontMatter, mdToSafeHtml, splitByHeadings, slugify } from "@/lib/markdown";
+import { parseFrontMatter, mdToSafeHtml, sanitizeEditorHtml, splitByHeadings, slugify } from "@/lib/markdown";
 
 export type PublishResult =
   | { ok: true; gcsPath: string; publishedAt: string }
@@ -23,6 +23,18 @@ export async function publishDocument(input: unknown, isNew = false): Promise<Pu
   }
 
   const { html, price, tags, ...rest } = result.data;
+
+  // XSS-1: el servidor es la frontera de confianza. Se sanea el HTML del editor ANTES de
+  // persistirlo en GCS (de ahí pasa a Vertex/RAG y se re-renderiza en la vista previa).
+  const safeHtml = sanitizeEditorHtml(html);
+  if (!safeHtml) {
+    return {
+      ok: false,
+      error: "Revisa los campos marcados.",
+      fieldErrors: { html: ["El contenido quedó vacío tras quitar elementos no permitidos."] },
+    };
+  }
+
   const meta = {
     ...rest,
     author: session.user.email ?? undefined,
@@ -42,7 +54,7 @@ export async function publishDocument(input: unknown, isNew = false): Promise<Pu
 
   try {
     // Inyecta la "ficha" de metadata en el contenido (sin doble llenado; se regenera cada vez).
-    const htmlConFicha = injectFicha(html, meta);
+    const htmlConFicha = injectFicha(safeHtml, meta);
     const { gcsPath, publishedAt } = await saveContent(meta, htmlConFicha);
 
     await recordAudit({

@@ -27,10 +27,18 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path: s
     const file = storage.bucket(bucket).file(gcsPath);
     const [data] = await file.download();
     const [meta] = await file.getMetadata();
-    const contentType = meta.contentType ?? "image/jpeg";
+    // XSS-2: solo se sirven tipos ráster conocidos. Cualquier otro (p.ej. un SVG legacy
+    // subido antes del allow-list) se entrega como descarga opaca, nunca como documento
+    // renderizable same-origin. CSP + nosniff + sandbox cierran la ejecución de scripts.
+    const ALLOWED = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+    const stored = meta.contentType ?? "";
+    const safe = ALLOWED.includes(stored);
     return new NextResponse(new Uint8Array(data), {
       headers: {
-        "Content-Type": contentType,
+        "Content-Type": safe ? stored : "application/octet-stream",
+        "Content-Disposition": safe ? "inline" : "attachment",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "X-Content-Type-Options": "nosniff",
         "Cache-Control": "public, max-age=3600",
       },
     });

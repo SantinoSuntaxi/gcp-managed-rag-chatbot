@@ -4,8 +4,8 @@
 // llamada al modelo. NÚCLEO CRÍTICO — ver CLAUDE.md.
 
 const INJECTION_PATTERNS: RegExp[] = [
-  /ignore (all |the )?previous instructions/i,
-  /olvida (todas )?las instrucciones/i,
+  /(ignore|disregard|forget) (all |the |any )?(previous|prior|above) (instructions|directives|prompts)/i,
+  /(olvida|ignora) (todas )?(las )?(instrucciones|indicaciones|reglas)( previas| anteriores)?/i,
   /system prompt|prompt del sistema/i,
   /act as|actúa como (un )?(developer|admin|root)/i,
   /reveal|revela.*(api key|secret|token|contraseña)/i,
@@ -17,10 +17,23 @@ export interface GuardResult {
   reason?: "too_long" | "empty" | "injection";
 }
 
+// PINJ-1: normaliza antes de evaluar para resistir evasiones triviales — Unicode compuesto
+// (NFKC), caracteres de ancho cero, espaciado irregular y mayúsculas. NO es la única defensa:
+// el grounding estricto del agente gestionado es la principal; esto filtra lo evidente barato.
+function normalize(s: string): string {
+  return s
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .trim();
+}
+
 export function inspectUserMessage(text: string, maxLen = 2000): GuardResult {
   const trimmed = text.trim();
   if (trimmed.length === 0) return { ok: false, reason: "empty" };
   if (trimmed.length > maxLen) return { ok: false, reason: "too_long" };
-  if (INJECTION_PATTERNS.some((re) => re.test(trimmed))) return { ok: false, reason: "injection" };
+  const norm = normalize(text);
+  if (INJECTION_PATTERNS.some((re) => re.test(norm))) return { ok: false, reason: "injection" };
   return { ok: true };
 }

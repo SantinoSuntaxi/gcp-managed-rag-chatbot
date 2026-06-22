@@ -40,6 +40,32 @@ export function mdToSafeHtml(body: string): string {
   }).trim();
 }
 
+// Igual que ALLOWED_TAGS, pero el editor TipTap SÍ inserta imágenes (subidas vía el proxy
+// /api/images/...), así que aquí se permite <img> con esquemas http/https (NO data:, que
+// permitiría SVG/HTML embebido). Ver sanitizeEditorHtml.
+const EDITOR_ALLOWED_TAGS = [...ALLOWED_TAGS, "img"];
+
+// SANEA el HTML que produce el editor TipTap ANTES de persistirlo (XSS-1).
+// El servidor es la frontera de confianza: NO se confía en que el cliente mande HTML
+// seguro (un EDITOR malicioso o una petición forjada al server action podría enviar
+// <script>/on*=). El mismo HTML va a GCS → Vertex (corpus RAG) y se re-renderiza con
+// dangerouslySetInnerHTML, así que un payload sin sanear sería XSS almacenado + inyección
+// indirecta al RAG. Misma lista blanca que el Markdown, más <img> con src http/https.
+export function sanitizeEditorHtml(html: string): string {
+  return sanitizeHtml(html, {
+    allowedTags: EDITOR_ALLOWED_TAGS,
+    allowedAttributes: {
+      a: ["href", "title"],
+      img: ["src", "alt", "title", "width", "height"],
+      td: ["colspan", "rowspan"],
+      th: ["colspan", "rowspan"],
+    },
+    allowedSchemes: ["http", "https", "mailto"],
+    // <img> solo desde http/https o rutas relativas (el proxy /api/images/...); nunca data:.
+    allowedSchemesByTag: { img: ["http", "https"] },
+  }).trim();
+}
+
 export function slugify(s: string): string {
   const out = s
     .toLowerCase()

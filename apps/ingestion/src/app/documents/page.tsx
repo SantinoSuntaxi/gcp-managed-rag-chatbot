@@ -2,6 +2,7 @@ import Link from "next/link";
 import { listDocuments, getDocumentHtml } from "@/lib/gcs";
 import { listIndexedDocIds, documentIdFor } from "@/lib/datastore";
 import { stripFicha } from "@/lib/ficha";
+import { sanitizeEditorHtml } from "@/lib/markdown";
 import { DocumentEditor } from "./document-editor";
 import { DocumentPreview } from "./document-preview";
 import { DocList } from "./doc-list";
@@ -32,7 +33,9 @@ export default async function DocumentsPage({
   let previewHtml = "";
   if (previewDoc) {
     const html = await getDocumentHtml(previewDoc.category, previewDoc.slug);
-    previewHtml = html ? stripFicha(html) : "";
+    // Defensa en profundidad (XSS-1): se sanea también al renderizar, por si el documento
+    // se guardó antes de la sanitización server-side en publishDocument.
+    previewHtml = html ? sanitizeEditorHtml(stripFicha(html)) : "";
   }
 
   return (

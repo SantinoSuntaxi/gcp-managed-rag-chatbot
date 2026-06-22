@@ -30,6 +30,27 @@ async function bump(db: Firestore, path: [string, string], expireAt: Date): Prom
   });
 }
 
+// Decrementa atómicamente un contador (nunca por debajo de 0). Para devolver un turno.
+async function unbump(db: Firestore, path: [string, string]): Promise<number> {
+  const ref = db.collection(path[0]).doc(path[1]);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const cur = snap.exists ? (snap.get("count") as number) : 0;
+    const next = Math.max(0, cur - 1);
+    tx.set(ref, { count: next }, { merge: true });
+    return next;
+  });
+}
+
+// BUDGET-1: devuelve un turno ya consumido cuando el agente falla ANTES de producir salida.
+// Un error de Dialogflow (timeout, NOT_FOUND, cuota) no debe descontar del cupo diario
+// global de toda la empresa: si lo hiciera, forzar errores reproducibles agotaría el
+// kill-switch global y dejaría sin chatbot a todos (DoS de presupuesto).
+export async function refundTurn(db: Firestore, sid: string, dayKey: string): Promise<void> {
+  await unbump(db, ["budget_session", safeId(sid)]);
+  await unbump(db, ["budget_global", safeId(dayKey)]);
+}
+
 export async function consumeTurn(db: Firestore, sid: string, dayKey: string): Promise<BudgetDecision> {
   const sessionTtl = new Date(Date.now() + config.SESSION_TTL_SECONDS * 2 * 1000);
   const sessionTurns = await bump(db, ["budget_session", safeId(sid)], sessionTtl);

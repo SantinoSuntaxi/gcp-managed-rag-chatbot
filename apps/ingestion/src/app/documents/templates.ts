@@ -23,8 +23,8 @@ export interface DocMeta {
   valid_until: string;
 }
 
-// Valor sentinela del <select> de categoría para activar el input de categoría personalizada.
-export const CUSTOM_CATEGORY_VALUE = "__custom__";
+// CATEGORIES y CUSTOM_CATEGORY_VALUE viven en @/lib/categories (usables también desde el servidor).
+export { CATEGORIES, CUSTOM_CATEGORY_VALUE, categoryLabel } from "@/lib/categories";
 
 export const EMPTY_META: DocMeta = {
   slug: "",
@@ -37,18 +37,6 @@ export const EMPTY_META: DocMeta = {
   valid_from: "",
   valid_until: "",
 };
-
-// Categorías GENÉRICAS de negocio. El usuario puede además crear una personalizada.
-export const CATEGORIES = [
-  { value: "productos", label: "Productos" },
-  { value: "servicios", label: "Servicios" },
-  { value: "precios", label: "Precios / Tarifas" },
-  { value: "promociones", label: "Promociones" },
-  { value: "soporte", label: "Soporte / Procedimientos" },
-  { value: "faq", label: "Preguntas Frecuentes" },
-  { value: "politicas", label: "Políticas / Términos" },
-  { value: "general", label: "General" },
-];
 
 export const TEMPLATES: Record<string, Template> = {
   plan: {

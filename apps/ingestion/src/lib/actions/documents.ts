@@ -6,6 +6,7 @@ import { saveContent, getDocumentHtml, deleteContent } from "@/lib/gcs";
 import { indexedPublishedAt } from "@/lib/datastore";
 import { recordAudit } from "@/lib/audit";
 import { validateDocument, type FieldErrors } from "@/lib/validation/document-schema";
+import { injectFicha, stripFicha } from "@/lib/ficha";
 
 export type PublishResult =
   | { ok: true; gcsPath: string; publishedAt: string }
@@ -28,13 +29,15 @@ export async function publishDocument(input: unknown): Promise<PublishResult> {
     price: price ? parseFloat(price) : undefined,
   };
 
-  const { gcsPath, publishedAt } = await saveContent(meta, html);
+  // Inyecta la "ficha" de metadata en el contenido (sin doble llenado; se regenera cada vez).
+  const htmlConFicha = injectFicha(html, meta);
+  const { gcsPath, publishedAt } = await saveContent(meta, htmlConFicha);
 
   await recordAudit({
     userId: session.user.id,
     action: "DOCUMENT_PUBLISH",
     target: `${meta.category}/${meta.slug}`,
-    detail: { title: meta.title, bytes: html.length, gcsPath },
+    detail: { title: meta.title, bytes: htmlConFicha.length, gcsPath },
   });
 
   revalidatePath("/documents");
@@ -77,7 +80,8 @@ export async function loadDocument(category: string, slug: string): Promise<Load
     target: `${category}/${slug}`,
   });
 
-  return { ok: true, html };
+  // Se quita la ficha automática para que el editor muestre solo lo que escribió el redactor.
+  return { ok: true, html: stripFicha(html) };
 }
 
 const SLUG_RE = /^[a-z0-9-]+$/;

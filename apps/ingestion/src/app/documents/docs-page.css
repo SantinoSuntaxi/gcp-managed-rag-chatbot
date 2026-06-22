@@ -138,12 +138,6 @@
   cursor: not-allowed;
 }
 
-.doc-action-preview:hover {
-  background: var(--accent-50);
-  color: var(--accent-700);
-  border-color: var(--accent-200);
-}
-
 .doc-action-delete:hover {
   background: var(--c-danger-bg);
   color: var(--c-danger-text);
@@ -197,6 +191,104 @@
 /* ── Filtros de la lista de documentos ── */
 .docs-filters { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border-bottom: 1px solid var(--c-border); flex-shrink: 0; }
 .docs-filters .input, .docs-filters .select { font-size: var(--fs-sm); }
+
+/* ── Acciones del header del panel principal / overlay ── */
+.docs-main-actions { display: flex; gap: var(--sp-2); align-items: center; flex-shrink: 0; }
+
+/* ── Vista previa a PANTALLA COMPLETA ──
+   Overlay fijo que cubre TODO el área de contenido (debajo del nav de 56px),
+   ancho completo, con el documento centrado en el medio. z-index < 100 para que
+   el nav superior siga visible y clickeable. */
+.doc-preview-overlay {
+  position: fixed;
+  top: var(--nav-h);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 90;
+  background: var(--c-bg);
+  display: flex;
+  flex-direction: column;
+}
+
+.doc-preview-overlay-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: 16px 28px;
+  border-bottom: 1px solid var(--c-border);
+  background: var(--c-surface);
+  flex-shrink: 0;
+}
+
+.doc-preview-overlay-titles { min-width: 0; }
+.doc-preview-overlay-titles .docs-main-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.doc-preview-overlay-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 36px 28px 64px;
+}
+
+/* Documento centrado en el medio, ancho cómodo de lectura. */
+.doc-preview { max-width: 880px; margin: 0 auto; }
+
+.doc-preview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-4);
+  margin-bottom: var(--sp-5);
+  border-bottom: 1px solid var(--c-border);
+}
+
+/* Prose de solo lectura — imita el aspecto del editor TipTap. */
+.doc-preview-body { font-size: 15px; line-height: 1.7; color: var(--c-text); }
+.doc-preview-body > :first-child { margin-top: 0; }
+.doc-preview-body h1 { font-size: 26px; font-weight: 700; letter-spacing: -.02em; margin: 28px 0 12px; color: var(--c-text); }
+.doc-preview-body h2 { font-size: 21px; font-weight: 700; letter-spacing: -.01em; margin: 26px 0 10px; color: var(--c-text); }
+.doc-preview-body h3 { font-size: 17px; font-weight: 600; margin: 22px 0 8px; color: var(--c-text); }
+.doc-preview-body p { margin: 0 0 14px; }
+.doc-preview-body ul,
+.doc-preview-body ol { margin: 0 0 14px; padding-left: 24px; }
+.doc-preview-body li { margin-bottom: 6px; }
+.doc-preview-body li > ul,
+.doc-preview-body li > ol { margin: 6px 0 0; }
+.doc-preview-body a { color: var(--accent-600); text-decoration: underline; }
+.doc-preview-body strong { font-weight: 700; color: var(--c-text); }
+.doc-preview-body em { font-style: italic; }
+.doc-preview-body blockquote {
+  margin: 0 0 14px;
+  padding: 4px 16px;
+  border-left: 3px solid var(--c-border-strong);
+  color: var(--c-text-secondary);
+}
+.doc-preview-body code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: .9em;
+  background: var(--gray-100);
+  padding: 1px 5px;
+  border-radius: var(--r-sm);
+}
+.doc-preview-body pre {
+  background: var(--gray-100);
+  padding: 14px 16px;
+  border-radius: var(--r-md, 8px);
+  overflow-x: auto;
+  margin: 0 0 14px;
+}
+.doc-preview-body pre code { background: none; padding: 0; }
+.doc-preview-body hr { border: none; border-top: 1px solid var(--c-border); margin: 24px 0; }
+.doc-preview-body img { max-width: 100%; height: auto; border-radius: var(--r-md, 8px); margin: 8px 0; }
+.doc-preview-body table { width: 100%; border-collapse: collapse; margin: 0 0 16px; font-size: 14px; }
+.doc-preview-body th,
+.doc-preview-body td { border: 1px solid var(--c-border); padding: 8px 10px; text-align: left; vertical-align: top; }
+.doc-preview-body th { background: var(--gray-50); font-weight: 600; }
 
 /* ── Salud del contenido ── */
 .health-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--sp-4); }

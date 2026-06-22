@@ -3,7 +3,6 @@
 import { useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { PreviewModal } from "./preview-modal";
 import { ConfirmDialog } from "./confirm-dialog";
 import { deleteDocument, checkPurged } from "@/lib/actions/documents";
 import { CATEGORIES } from "@/lib/categories";
@@ -31,8 +30,6 @@ function timeAgo(iso: string): string {
 
 export function DocList({ docs, editSlug, editCategory }: Props) {
   const router = useRouter();
-  const [preview, setPreview] = useState<{ doc: DocumentEntry; html: string } | null>(null);
-  const [loading, setLoading] = useState<string | null>(null); // slug del que está cargando
   const [toDelete, setToDelete] = useState<DocumentEntry | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [purging, setPurging] = useState<string | null>(null); // gcsPath en proceso de purga
@@ -47,22 +44,6 @@ export function DocList({ docs, editSlug, editCategory }: Props) {
     const hay = `${d.title ?? ""} ${d.slug} ${d.category} ${(d.tags ?? []).join(" ")}`.toLowerCase();
     return hay.includes(query);
   });
-
-  async function openPreview(doc: DocumentEntry) {
-    setLoading(doc.slug);
-    try {
-      const res = await fetch(
-        `/api/doc-preview?category=${encodeURIComponent(doc.category)}&slug=${encodeURIComponent(doc.slug)}`,
-      );
-      if (!res.ok) throw new Error("no disponible");
-      const { html } = await res.json() as { html: string };
-      setPreview({ doc, html });
-    } catch {
-      alert("No se pudo cargar el documento del bucket.");
-    } finally {
-      setLoading(null);
-    }
-  }
 
   async function confirmDelete() {
     const doc = toDelete;
@@ -118,26 +99,19 @@ export function DocList({ docs, editSlug, editCategory }: Props) {
         ) : (
           filtered.map((doc) => {
             const active = doc.slug === editSlug && doc.category === editCategory;
-            const isLoading = loading === doc.slug;
             const isPurging = purging === doc.gcsPath;
             return (
               <div
                 key={doc.gcsPath}
                 className={`doc-item${active ? " doc-item-active" : ""}`}
               >
-                {/* Clic en la tarjeta = VISTA PREVIA (lectura); editar/eliminar son botones aparte. */}
-                <div
+                {/* Clic en la tarjeta = VISTA PREVIA full-width en el panel principal. */}
+                <Link
                   className="doc-item-clickable"
-                  role="button"
-                  tabIndex={0}
+                  href={`/documents?preview=${doc.slug}&category=${doc.category}`}
                   title="Ver vista previa"
-                  onClick={() => openPreview(doc)}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPreview(doc); } }}
                 >
-                  <div className="doc-item-title">
-                    {doc.title || doc.slug}
-                    {isLoading && <span className="doc-until"> · cargando…</span>}
-                  </div>
+                  <div className="doc-item-title">{doc.title || doc.slug}</div>
                   <div className="doc-item-meta">
                     <span className="badge badge-editor">{doc.category}</span>
                     {doc.indexed === true && <span className="badge badge--success">Indexado</span>}
@@ -148,7 +122,7 @@ export function DocList({ docs, editSlug, editCategory }: Props) {
                   <div className="doc-item-time">
                     {isPurging ? "Eliminando del índice…" : timeAgo(doc.updated)}
                   </div>
-                </div>
+                </Link>
                 <div className="doc-item-actions">
                   <Link
                     href={`/documents?edit=${doc.slug}&category=${doc.category}`}
@@ -170,24 +144,6 @@ export function DocList({ docs, editSlug, editCategory }: Props) {
           })
         )}
       </div>
-
-      {preview && (
-        <PreviewModal
-          title={preview.doc.title || preview.doc.slug}
-          meta={{
-            category:    preview.doc.category,
-            price:       preview.doc.price,
-            currency:    preview.doc.currency,
-            valid_from:  preview.doc.valid_from,
-            valid_until: preview.doc.valid_until,
-            tags:        preview.doc.tags,
-            author:      preview.doc.author,
-            published_at: preview.doc.published_at,
-          }}
-          html={preview.html}
-          onClose={() => setPreview(null)}
-        />
-      )}
 
       <ConfirmDialog
         open={toDelete !== null}

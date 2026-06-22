@@ -309,5 +309,6 @@ Detectados en la auditoría de docs/código (priorizar según fase):
 - **Firestore:** sin reglas de seguridad declaradas (hoy el acceso es solo por service account).
 - **Dialogflow CX:** el playbook/prompt del agente se configura en consola, **no versionado** en el repo.
 - **Edición de documentos:** editar = re-publicar por slug; el versionado del bucket no se expone en la UI.
-- **Tests:** el núcleo tiene `session`+`promptGuard` (security.test.ts) e `import` (import.test.ts);
-  `budget` y `ratelimit` aún **sin test unitario propio** (la tabla de CLAUDE.md se corrigió para reflejarlo).
+- **Tests:** el núcleo ya tiene cobertura unitaria completa — `session`+`promptGuard` (security.test.ts),
+  `budget` (budget.test.ts), `ratelimit` (ratelimit.test.ts) e `import` (import.test.ts). Pendiente:
+  tests de **integración** del flujo SSE end-to-end y **e2e** del widget (Playwright).

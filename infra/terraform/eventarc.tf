@@ -53,9 +53,12 @@ resource "google_eventarc_trigger" "gcs_to_kbsync" {
   ]
 }
 
-# Eventarc: cuando se BORRA un objeto del bucket → kb-sync purga el documento del índice.
-# Eventarc exige un trigger por tipo de evento, así que el borrado va aparte del "finalized".
-# Sin esto, eliminar un documento NO lo quita del Data Store (queda fantasma en el RAG).
+# Eventarc: borrado de un objeto del bucket → kb-sync purgaría el documento del índice.
+# OJO (2026-06-22): con SOFT-DELETE activo en el bucket (default de GCS, 7 días), un `rm`
+# normal NO genera OBJECT_DELETE, así que este trigger NO dispara. La purga REAL la hace la
+# app de ingesta llamando directo y autenticado a kb-sync (ver kb_sync_invoker_ingestion en
+# cloudrun.tf y LECCIONES 2026-06-22). Este trigger se conserva como fallback: solo serviría
+# si se desactivara soft-delete. Eventarc exige un trigger por tipo de evento (aparte del finalized).
 resource "google_eventarc_trigger" "gcs_to_kbsync_deleted" {
   name     = "gcs-to-kbsync-deleted"
   location = var.region

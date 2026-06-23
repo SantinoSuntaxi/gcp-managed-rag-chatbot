@@ -180,12 +180,24 @@ resource "google_cloud_run_v2_service" "ingestion" {
   depends_on = [google_project_service.apis]
 }
 
-# kb-sync: solo lo invoca Eventarc (corre como la SA de kb-sync). NO allUsers.
+# kb-sync: lo invoca Eventarc (corre como la SA de kb-sync). NO allUsers.
 resource "google_cloud_run_v2_service_iam_member" "kb_sync_invoker" {
   name     = google_cloud_run_v2_service.kb_sync.name
   location = var.region
   role     = "roles/run.invoker"
   member   = "serviceAccount:${google_service_account.kb_sync.email}"
+}
+
+# ingestion -> kb-sync: la app llama DIRECTO y AUTENTICADO (OIDC) a kb-sync para PURGAR un
+# documento al eliminarlo. Es imprescindible porque, con SOFT-DELETE en el bucket, GCS NO
+# dispara OBJECT_DELETE y el trigger Eventarc de borrado nunca corre (ver LECCIONES 2026-06-22
+# y apps/ingestion/src/lib/gcs.ts). Sin este binding, borrar un documento lo quita de GCS pero
+# NO del Data Store (queda fantasma y el bot lo sigue respondiendo).
+resource "google_cloud_run_v2_service_iam_member" "kb_sync_invoker_ingestion" {
+  name     = google_cloud_run_v2_service.kb_sync.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.ingestion.email}"
 }
 
 # chat-bff e ingestion: invocables por el público (allUsers). La AUTENTICACIÓN la

@@ -45,7 +45,14 @@ export async function POST(req: Request) {
 
   const gcsPath = await uploadImage(buffer, kind.ext, kind.type);
 
-  // Devuelve la URL del proxy interno — funciona en local y en GCP.
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3002";
+  // La URL base se deduce de la PROPIA petición (el host real que usó el navegador): así el
+  // link de la imagen es correcto en cualquier dominio (run.app o dominio propio) sin
+  // configurar nada. Cloud Run pone Host + x-forwarded-proto. Cae a env/localhost solo si no
+  // hay host (p. ej. fuera de un request HTTP).
+  const host = req.headers.get("host");
+  const proto = req.headers.get("x-forwarded-proto") ?? "https";
+  const appUrl = host
+    ? `${proto}://${host}`
+    : process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3002";
   return NextResponse.json({ url: `${appUrl}/api/images/${gcsPath}` });
 }

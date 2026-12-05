@@ -27,6 +27,7 @@ infra/terraform/*.tfstate.*
 infra/terraform/.terraform.lock.hcl
 infra/terraform/*.tfvars
 !infra/terraform/*.tfvars.example
+infra/terraform/DEPLOY_LOG*.md
 crash.log
 
 # Docker / local

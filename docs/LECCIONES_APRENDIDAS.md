@@ -253,6 +253,44 @@ end-to-end de verdad: un E2E reveló el 2º bug que el unit test no podía ver.
 **Fase/Tarea:** Fase 3/4 (pipeline RAG + despliegue). Fijado en kb-sync `vertex.ts` y
 `apps/ingestion/src/lib/gcs.ts`.
 
+## 2026-07-17 — Correr Terraform en multi-cliente: el ADC es global y no sigue al CLI
+**Contexto:** Primer despliegue en un proyecto/cuenta NUEVOS (`my-gcp-project-prod`,
+`client-admin@example.com`). Escenario multi-cliente: **una cuenta de facturación por
+cliente**; un cobro en el cliente equivocado sería inaceptable.
+**Qué pasó / qué aprendí:** gcloud tiene **dos almacenes de credenciales independientes**:
+(1) el del **CLI** (`gcloud auth login`, lo usan `gcloud`/`gsutil`/`bq`) y (2) el **ADC**
+(`gcloud auth application-default login`, lo usan **Terraform** y las librerías cliente).
+El **ADC es UN archivo global** (`~/.config/gcloud/application_default_credentials.json`) que
+**NO cambia** al cambiar de cuenta/proyecto/configuración en el CLI. Resultado: el CLI ya era
+`client-admin`, pero el ADC se había quedado en el cliente anterior (`admin@example.com`) y su
+`quota_project_id` apuntaba al proyecto de OTRO cliente (`my-gcp-project`). Al intentar
+`set-quota-project` saltó `does not have serviceusage.services.use` — que en realidad es la
+**frontera de seguridad funcionando**: la identidad equivocada ni siquiera puede tocar el
+proyecto. Insight de costos: **el cobro de un recurso siempre sigue al proyecto donde vive**
+(`project = var.project_id`); el quota project solo etiqueta *uso de API* y encima el provider
+lo pisa con `billing_project = var.project_id`. Un ADC viejo NO puede cobrar recursos a otro
+cliente; el único riesgo real de cross-billing es crear recursos en el proyecto equivocado.
+**Cómo lo aplico (runbook por cliente, ANTES de `terraform apply`):**
+```bash
+# 1) Alinear las DOS puertas a la cuenta+proyecto del cliente
+gcloud config set account CUENTA_CLIENTE
+gcloud config set project PROYECTO_CLIENTE
+gcloud auth application-default login            # entrar con la MISMA cuenta del cliente
+gcloud auth application-default set-quota-project PROYECTO_CLIENTE
+# 2) Verificar identidad (CLI == ADC) y quota
+gcloud config get-value account
+TOKEN=$(gcloud auth application-default print-access-token); \
+  curl -s "https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=$TOKEN" | tr ',' '\n' | grep email
+grep -o '"quota_project_id"[^,]*' ~/.config/gcloud/application_default_credentials.json
+# 3) Verificar billing correcto + plan sin otros proyectos, LUEGO apply
+gcloud billing projects describe PROYECTO_CLIENTE --format='value(billingAccountName,billingEnabled)'
+terraform plan   # debe nombrar SOLO el proyecto del cliente
+```
+Regla de oro: **"application-default" = Terraform**; y las dos puertas (CLI y ADC) SIEMPRE con
+la misma cuenta y el mismo proyecto del cliente en curso. Ver también la entrada 2026-06-04
+(header de quota project).
+**Fase/Tarea:** Fase 1 — despliegue en proyecto/cliente nuevo.
+
 <!-- Próximas entradas: control de costos en Conversational Agents, latencia GCP
      hacia Ecuador, sorpresas de Eventarc/idempotencia, tuning de grounding en CX,
      uso de modelos de Claude por tipo de tarea, etc. -->

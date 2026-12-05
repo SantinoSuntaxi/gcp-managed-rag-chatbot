@@ -12,7 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@google-cloud/dialogflow-cx": "^4.7.0",
+    "@google-cloud/dialogflow-cx": "^6.3.0",
     "@google-cloud/firestore": "^7.10.0",
     "@hono/node-server": "^1.13.0",
     "hono": "^4.12.26",
